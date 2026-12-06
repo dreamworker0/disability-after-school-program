@@ -1,0 +1,61 @@
+name: Preview — PR 미리보기
+
+on:
+  pull_request:
+    branches: [master]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+permissions:
+  checks: write
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # 같은 repo 의 사람 PR 에서만 실행. Dependabot 은 시크릿(ENV_FILE)이 없어 빌드/배포가 헛돌므로 제외.
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create .env file
+        run: echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: Build
+        run: npm run build
+
+      - name: Deploy to Preview Channel
+        # FirebaseExtended 액션으로 프리뷰 채널(PR 번호 기반 자동 생성)에 배포한다.
+        # raw firebase-tools CLI(hosting:channel:deploy)는 이 버전에서 존재하지 않는 채널에도
+        # 409("already exists")를 잘못 반환하는 버그가 있어(삭제 시 404로 모순 확인, #48·#49)
+        # 채널 처리가 안정적인 액션을 쓴다.
+        # 빨강 두 가지를 모두 없앤다:
+        #  - 액션은 릴리스 적용 후에도 무해한 400("current active version")으로 종료코드 1을
+        #    내므로 continue-on-error로 잡 자체는 통과시킨다(실제 빌드 실패는 앞 Build 스텝이 잡음).
+        #  - repoToken을 주면 액션이 'Deploy Preview' 체크런을 만들어 같은 400으로 그 체크를
+        #    빨갛게 표시하므로, repoToken을 생략해 체크런/코멘트를 만들지 않는다.
+        #    (미리보기 URL은 이 스텝 로그에서 확인)
+        continue-on-error: true
+        uses: FirebaseExtended/action-hosting-deploy@500ac625ca2dd40cbd15f7659af953801858032a # v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          # 프로젝트 ID는 리포 변수로만 지정한다(하드코딩 금지 — deploy.yml 주석 참고).
+          projectId: ${{ vars.FIREBASE_PROJECT_ID }}
+          # channelId 생략 시 PR 번호 기반 임시 채널 자동 생성

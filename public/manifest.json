@@ -1,0 +1,58 @@
+{
+    "name": "장애 청소년 방과후 교실 기록관리 시스템",
+    "short_name": "방과후 교실",
+    "description": "장애 청소년 방과후 교실의 활동계획·기록 및 일정 관리 시스템",
+    "start_url": "/",
+    "id": "/",
+    "display": "standalone",
+    "background_color": "#f8fafc",
+    "theme_color": "#f8fafc",
+    "orientation": "portrait",
+    "categories": [
+        "business",
+        "productivity"
+    ],
+    "icons": [
+        {
+            "src": "/icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "/icons/icon-512.svg",
+            "sizes": "any",
+            "type": "image/svg+xml",
+            "purpose": "any"
+        }
+    ],
+    "screenshots": [
+        {
+            "src": "/icons/screenshot-mobile.webp",
+            "sizes": "390x844",
+            "type": "image/webp",
+            "form_factor": "narrow",
+            "label": "사회복지사 활동 기록"
+        },
+        {
+            "src": "/icons/screenshot-desktop.webp",
+            "sizes": "1280x800",
+            "type": "image/webp",
+            "form_factor": "wide",
+            "label": "관리자 대시보드"
+        }
+    ],
+    "prefer_related_applications": false
+}

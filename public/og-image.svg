@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="after-school-og-bg" x1="65" y1="33" x2="1114" y2="624" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#E8673D"/>
+      <stop offset="1" stop-color="#8F2F24"/>
+    </linearGradient>
+    <filter id="og-shadow" x="672" y="120" width="478" height="405" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="18" stdDeviation="14" flood-color="#5B1D17" flood-opacity=".3"/>
+    </filter>
+  </defs>
+  <rect width="1200" height="630" fill="url(#after-school-og-bg)"/>
+  <circle cx="1098" cy="72" r="150" fill="#FFCB66" fill-opacity=".14"/>
+  <circle cx="104" cy="553" r="170" fill="#79D8C5" fill-opacity=".12"/>
+  <rect x="74" y="74" width="166" height="44" rx="22" fill="#FFF4E8" fill-opacity=".18"/>
+  <circle cx="100" cy="96" r="9" fill="#79D8C5"/>
+  <text x="122" y="105" fill="#FFF4E8" font-family="Pretendard Variable" font-size="20" font-weight="700" letter-spacing=".8">ACTIVITY RECORD</text>
+  <text x="74" y="232" fill="#FFF4E8" font-family="Pretendard Variable" font-size="58" font-weight="800">장애 청소년</text>
+  <text x="74" y="306" fill="#FFF4E8" font-family="Pretendard Variable" font-size="58" font-weight="800">방과후 교실</text>
+  <text x="76" y="375" fill="#FFCB66" font-family="Pretendard Variable" font-size="29" font-weight="600">방과후 활동의 계획과 기록을 한눈에</text>
+  <rect x="76" y="429" width="84" height="8" rx="4" fill="#79D8C5"/>
+  <text x="76" y="493" fill="#FFF4E8" fill-opacity=".78" font-family="Pretendard Variable" font-size="22" font-weight="500">함께 배우고, 빛나는 하루를 기록해요</text>
+  <circle cx="895" cy="315" r="222" fill="#FFF4E8" fill-opacity=".11"/>
+  <circle cx="895" cy="315" r="186" fill="#FFF4E8" fill-opacity=".08"/>
+  <circle cx="760" cy="169" r="32" fill="#79D8C5"/>
+  <path d="M900 118l15 38 38 15-38 15-15 38-15-38-38-15 38-15 15-38z" fill="#FFCB66"/>
+  <g filter="url(#og-shadow)">
+    <path d="M715 258c59-25 119-17 185 27v187c-60-38-121-47-185-24V258z" fill="#FFF4E8"/>
+    <path d="M1085 258c-59-25-119-17-185 27v187c60-38 121-47 185-24V258z" fill="#FFF4E8"/>
+    <path d="M900 285v187" stroke="#E8673D" stroke-width="11" stroke-linecap="round"/>
+    <path d="M749 303c43-12 82-5 119 16M749 345c43-12 82-5 119 16M1051 303c-43-12-82-5-119 16M1051 345c-43-12-82-5-119 16" fill="none" stroke="#8F2F24" stroke-opacity=".26" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <circle cx="1087" cy="438" r="27" fill="#79D8C5"/>
+</svg>

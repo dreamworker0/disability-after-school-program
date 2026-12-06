@@ -1,0 +1,248 @@
+name: CI — 린트 · 테스트 · 빌드
+
+on:
+  push:
+    branches: [master]
+    # .md/docs 만 바뀐 커밋은 CI를 돌리지 않는다(Actions 분 절감).
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  pull_request:
+    branches: [master]
+    # ready_for_review: 초안 PR 은 아래 authed-e2e-pr 을 건너뛰므로, 초안을 해제하는 순간 한 번 돌게 한다.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+
+# 같은 브랜치/PR에서 새 푸시가 들어오면 진행 중인 옛 CI 실행을 취소해 분(minute) 낭비 방지
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    # E2E를 master push로 분리하면서 PR 단계는 훨씬 짧아짐 (목표: ~8~10분)
+    timeout-minutes: 25
+    env:
+      TZ: "Asia/Seoul"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: npm
+          # functions/의 별도 package-lock.json도 캐시 키에 포함시켜서
+          # cd functions && npm ci 도 npm 전역 캐시를 제대로 활용하게 함
+          cache-dependency-path: |
+            package-lock.json
+            functions/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install functions dependencies
+        run: cd functions && npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      # prebuild 가 복사본을 덮어쓰기 전에, 커밋된 복사본이 정본과 같은지 확인한다.
+      # (복사본을 직접 고쳤거나 정본만 커밋한 경우를 잡는다 — 배포 자체는 prebuild 로 항상 정본을 쓴다)
+      - name: Check functions shared copies
+        run: npm run check:functions-shared
+
+      # ts-jest가 diagnostics:false라 단위테스트가 타입에러를 못 잡으므로 CI에서 별도 검증.
+      # prebuild가 ../src/lib/faqData.ts 등 정본을 functions/src로 복사한다(functions/scripts/sync-shared.mjs).
+      - name: Type check (functions)
+        run: cd functions && npm run prebuild && npx tsc --noEmit
+
+      - name: Check agent docs sync
+        run: npm run check:agent-docs
+
+      - name: Create .env file
+        run: echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: Build
+        run: npm run build
+
+      # --coverage로 vitest.config.js의 커버리지 임계치를 실제 게이트로 강제한다
+      - name: Unit tests (+coverage gate)
+        run: npx vitest run --coverage
+
+      - name: Functions unit tests
+        run: cd functions && npm test -- --maxWorkers=2 --workerIdleMemoryLimit=512MB
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+
+      # ── Firestore Rules 테스트 (멀티테넌트 격리의 유일한 자동 검증) ──
+      # 이건 코드 변경마다 검증할 가치가 커서 PR 단계에도 유지
+      # firebase-tools 15.x는 Java 21 미만을 지원하지 않는다 (17이면 에뮬레이터 기동 실패)
+      - name: Setup Java (Firebase emulator)
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache Firebase emulators
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}
+
+      # rules 테스트는 전용 config(tests/firestore-rules/vitest.config.ts)가 필요하므로 반드시
+      # npm run test:rules 를 경유한다. vitest 를 직접 호출하면 셸별 인자 파싱 차이로 리눅스에서
+      # rules 대신 단위 테스트 전체를 중복 실행하고도 통과하는 false-green 이 된다.
+      - name: Firestore Rules tests (emulator)
+        run: npx firebase-tools emulators:exec --only firestore,storage "npm run test:rules"
+
+      # ── Functions 에뮬레이터 통합 테스트 ──
+      # `npm test`(위 Functions unit tests)는 *.emulator.test.ts 를 제외한다. 이 단계가 없으면
+      # 결제(createOrder)·가입(joinOrganization)·계정 회수(disableUser·reactivateUser·setCustomClaims)·
+      # 기관 영구삭제(purgeOrganizationData) 등 실제 Firestore/Auth 동작을 보는 8개 스위트가 CI 에서 한 번도
+      # 돌지 않았다. 테스트가 쓰는 프로젝트 ID(demo-vehicle-log)·포트(8080/9099)는 emulator.setup.ts 기준.
+      - name: Functions emulator integration tests
+        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-vehicle-log "cd functions && npm run test:emulator"
+
+      # ══════════════════════════════════════════════════════════════
+      # 아래부터는 master push(=머지 완료 시점)에서만 실행.
+      # PR 단계에서는 lint/typecheck/unit/rules까지만 검증하고,
+      # 가장 느린 E2E는 실제로 master에 들어갈 때만 확인한다.
+      # ══════════════════════════════════════════════════════════════
+
+      - name: Get Playwright version
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        id: pw-version
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: npx playwright test
+        env:
+          CI: true
+
+      # 인증 E2E — 에뮬레이터(auth,firestore) 위에서 로그인·역할 리다이렉트·오프라인 동기화 검증
+      # --project demo-e2e-disability 필수: playwright.emulator.config.ts가 앱을 이 demo
+      # 프로젝트로 띄우므로(E2E_PROJECT_ID), 에뮬레이터도 같은 프로젝트여야 한다. 누락 시
+      # .firebaserc 기본값과 어긋나 "Multiple projectIds" 로 실패.
+      # npm run test:e2e:emulator 스크립트와 동일한 인자.
+      - name: Authed E2E (emulator)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
+        env:
+          CI: true
+
+      - name: Bundle size check
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        run: npx tsx scripts/check-bundle-size.ts
+
+  # ── PR 단계 인증 E2E ──
+  # 인증 E2E 가 master push 에서만 돌던 시절, PR CI 는 초록인데 머지 직후 master CI 가 깨져
+  # 배포가 건너뛰어진 일이 있었다(2026-10-18: 이 리포 #87 → #91, 통합돌봄 #81 → #82). 방과후 #87 은 감사 로그
+  # 행위자가 늘 빈 값이던 실제 버그였다. 둘 다 이 스위트가 잡는 실패였다. 브랜치 보호가 없는
+  # 플랜이라 머지를 막을 수는 없으므로, 머지 전에 보이게만 한다. (통합돌봄 #83 과 같은 잡)
+  #
+  # - 호스티드에서 돈다(이 리포는 PR CI 전체가 호스티드다). 다른 리포와 에뮬레이터 포트를
+  #   공유하지 않으므로 flock 이 필요 없다.
+  # - 위험 경로가 바뀐 PR 에서만 본 스텝을 돈다(아래 Detect 스텝). 아니면 체크아웃 후 바로 끝난다.
+  # - 초안 PR 과 Dependabot PR 은 잡 자체를 건너뛴다. Dependabot 은 외부 패키지 새 버전이라
+  #   master push 의 E2E 로 충분하고, 분을 쓰지 않는다.
+  # - 비밀값이 필요 없다: playwright.emulator.config.ts 가 demo 프로젝트·가짜 키를 직접 넣는다.
+  #   그래서 .env(secrets.ENV_FILE)를 만들지 않는다.
+  # - 비용: 통합돌봄 #83 실측 3분 1초(호스티드, 인증 E2E 19건).
+  authed-e2e-pr:
+    if: >-
+      github.event_name == 'pull_request'
+      && !github.event.pull_request.draft
+      && github.event.pull_request.user.login != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TZ: "Asia/Seoul"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # 화면·규칙·서버 함수·E2E·의존성·이 워크플로가 바뀐 PR 만 실제로 돌린다.
+      - name: Detect risky paths
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA"...HEAD)"
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -qE '^(src/|e2e/|functions/src/|firestore\.rules$|storage\.rules$|firestore\.indexes\.json$|package(-lock)?\.json$|playwright\.emulator\.config\.ts$|vite\.config\.|index\.html$|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::위험 경로 변경이 없어 PR 인증 E2E 를 건너뜁니다."
+          fi
+
+      - name: Setup Node 22
+        if: steps.paths.outputs.run == 'true'
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.paths.outputs.run == 'true'
+        run: npm ci
+
+      - name: Setup Java (Firebase emulator)
+        if: steps.paths.outputs.run == 'true'
+        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Cache Firebase emulators
+        if: steps.paths.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/firebase/emulators
+          key: firebase-emulators-${{ runner.os }}
+
+      - name: Get Playwright version
+        if: steps.paths.outputs.run == 'true'
+        id: pw-version
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        if: steps.paths.outputs.run == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw-version.outputs.version }}
+
+      - name: Install Playwright browsers
+        if: steps.paths.outputs.run == 'true'
+        run: npx playwright install --with-deps chromium
+
+      # master push 의 "Authed E2E (emulator)" 스텝과 같은 명령이다(--project 이유는 그쪽 주석).
+      # 호스티드는 매번 새 VM 이라 에뮬레이터 포트를 다른 리포와 공유하지 않으므로 flock 이 필요 없다.
+      - name: Authed E2E (emulator)
+        if: steps.paths.outputs.run == 'true'
+        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
+        env:
+          CI: true

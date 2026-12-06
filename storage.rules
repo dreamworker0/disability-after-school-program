@@ -1,0 +1,55 @@
+rules_version = '2';
+
+// === 헬퍼 함수 (Custom Claims 기반 — Firestore get() 호출 없음) ===
+// 클레임은 token.get(key, '') 로 읽는다. 클레임이 없는 사용자(가입 직후·퇴사로 클레임 회수)에서
+// token.role 을 직접 읽으면 "Property role is undefined" 예외로 평가가 중단된다(주간활동 앱과 동일).
+function isSuperAdmin() {
+  return request.auth != null && request.auth.token.get('role', '') == 'superAdmin';
+}
+
+function isOrgAdmin(orgId) {
+  return request.auth != null
+    && request.auth.token.get('orgId', '') == orgId
+    && request.auth.token.get('role', '') == 'admin';
+}
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // 기관 파일 (현재는 고유번호증 사본 uniqueNumberImage.{jpg,pdf} 뿐)
+    //
+    // 클라이언트 쓰기는 전면 금지한다. 고유번호증은 submitOrgApplication 이 올리고
+    // cleanupCertificateImages·purgeOrganizationData 가 지운다 — 모두 Admin SDK 라 이 규칙을 거치지 않는다.
+    // 직인은 Storage 가 아니라 Firestore data URI 로 저장한다(useSettings.ts sealImageDataUrl).
+    //
+    // 예전 규칙은 기관 멤버(직원 포함)에게 이 경로 전체 쓰기를 열어 두어, 직원이 OCR 심사
+    // 근거인 고유번호증을 덮어쓰거나 임의 파일을 올릴 수 있었다. 또 신청자 fallback
+    // (organizations.applicantUid == uid)은 실제 신청이 applicantUid 를 "anonymous-app" 으로
+    // 저장하므로 정상 흐름에서 참이 된 적이 없고, 로그인 사용자가 직접 만든 기관 문서를 통해
+    // 파일 호스팅에 악용될 수 있었다. 둘 다 제거했다(통합돌봄 앱과 동일).
+    //
+    // 읽기: 화면은 Firestore 에 저장된 토큰 URL 로 열고(OrgAppCard·OrgCard), OCR 재분석은 Admin SDK 로
+    // 읽어 이 규칙을 거치지 않는다. 규칙 기반 읽기는 심사하는 superAdmin 과 해당 기관 admin 으로 한정한다.
+    match /organizations/{orgId}/{allPaths=**} {
+      allow read: if isSuperAdmin() || isOrgAdmin(orgId);
+      allow write: if false;
+    }
+
+    // OCR 인식 오류 신고 이미지 업로드 (본인 폴더만)
+    match /feedbacks/ocr-report/{userId}/{fileName} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+
+    // 일반 피드백 이미지 업로드 (본인 폴더만)
+    match /feedbacks/{userId}/{fileName} {
+      allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+    }
+  }
+}

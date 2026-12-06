@@ -1,0 +1,87 @@
+# PR 자동 코드 리뷰 — PR-Agent(오픈소스) + Google Gemini 무료 API.
+# Gemini Code Assist(2026-07-17 종료)의 자체 호스팅 대체.
+#
+# - PR 열림/드래프트 해제 시 1회 자동 리뷰(auto_review) + 설명 생성(auto_describe).
+#   커밋마다 재리뷰(synchronize)는 제외 — Actions 분·무료 쿼터 절약. 재리뷰·개선제안은
+#   PR 코멘트에 `/review`, `/improve`, `/ask ...` 명령으로 호출.
+# - dependabot·봇·드래프트는 건너뜀.
+# - 인증: GEMINI_REVIEW_API_KEY (aistudio.google.com 에서 발급한 무료 키).
+#   ⚠️ 앱이 쓰는 GEMINI_API_KEY 와 **별도 키**여야 함 — Gemini 무료 쿼터는 프로젝트 단위라
+#      공유하면 OCR 쿼터를 잠식하고, 앱 키에 결제가 켜져 있으면 리뷰가 과금됨.
+#      리뷰용은 결제 꺼진(무료 티어) 프로젝트의 키를 쓸 것.
+#   미설정이면 조용히 스킵.
+# - ⚠️ Gemini 무료 티어는 전송 코드가 구글 모델 학습에 사용될 수 있음(민감 저장소 유의).
+#   무보존이 필요하면 CodeRabbit(무료·무보존, 요약 위주) 또는 유료 무보존 옵션으로 전환.
+name: PR 리뷰 — Gemini (PR-Agent)
+
+on:
+  pull_request:
+    types: [opened, ready_for_review]
+  issue_comment:
+    types: [created]
+
+# PR당 한 실행만 — 연타 시 이전 실행 취소
+concurrency:
+  group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    # 봇/dependabot 제외. PR 이벤트는 드래프트 제외. 코멘트 이벤트는 PR의 `/` 명령일 때만.
+    if: >-
+      github.event.sender.type != 'Bot' &&
+      github.actor != 'dependabot[bot]' &&
+      (
+        (github.event_name == 'pull_request' && github.event.pull_request.draft == false) ||
+        (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/'))
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      issues: write
+      pull-requests: write
+      contents: read
+    steps:
+      # 시크릿 컨텍스트는 job-level if 에서 못 읽으므로 스텝에서 게이트한다
+      - name: 인증 시크릿 존재 확인
+        id: gate
+        env:
+          HAS_KEY: ${{ secrets.GEMINI_REVIEW_API_KEY != '' }}
+        run: |
+          echo "run=${HAS_KEY}" >> "$GITHUB_OUTPUT"
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::notice::GEMINI_REVIEW_API_KEY 시크릿이 없어 PR 리뷰를 건너뜁니다."
+          fi
+
+      # PR-Agent v0.39.0 — 도커 이미지 다이제스트로 고정(멀티아치 매니페스트).
+      - name: PR-Agent
+        if: steps.gate.outputs.run == 'true'
+        uses: docker://pragent/pr-agent@sha256:b253845caa8c7ff5ce8be78f32996647982bdd4890826a962b78eff2e385a825 # v0.39.0-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Gemini 무료 API 키 — PR-Agent 설정 + litellm 직접 인식(폴백 인증 이슈 회피) 양쪽에 주입
+          GOOGLE_AI_STUDIO.GEMINI_API_KEY: ${{ secrets.GEMINI_REVIEW_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_REVIEW_API_KEY }}
+          # 최신 안정 Flash 를 주 리뷰어로(자동 최신화·무료 티어). 레이트리밋 시 Flash-Lite 폴백.
+          # 버전 숫자 대신 -latest 별칭 사용 — 세대 교체·프리뷰 종료(예: 3.1-flash-lite-preview 7/9)에도 무유지보수.
+          config.model: "gemini/gemini-flash-latest"
+          config.fallback_models: '["gemini/gemini-flash-lite-latest"]'
+          # -latest 별칭은 PR-Agent 내장 MAX_TOKENS 목록에 없어 컨텍스트 크기를 직접 지정해야 함
+          # (미지정 시 "not defined in MAX_TOKENS" 로 예측 실패). Gemini Flash 컨텍스트 = 1,048,576.
+          config.custom_model_max_tokens: "1048576"
+          config.publish_output_progress: "false"
+          # 열림 시 자동 리뷰 + 설명. 개선제안(auto_improve)은 무료 쿼터·노이즈 절약 위해 끔(필요시 /improve).
+          github_action_config.auto_review: "true"
+          github_action_config.auto_describe: "true"
+          github_action_config.auto_improve: "false"
+          # 한국어 + 이 저장소 고유 위험 우선
+          pr_reviewer.extra_instructions: >-
+            한국어로 리뷰해줘. 이 저장소 고유 위험을 우선 확인해:
+            조직 격리 필드(orgId vs organizationId) 오용·교차 조직 접근,
+            RBAC 이중 검증(UI만 막고 firestore.rules/서버 검증 누락),
+            AI_RULES(Firestore/API 데이터의 bare schema.parse()·as 캐스팅, permission-denied 시 자동 signOut/리다이렉트),
+            .agent/rules/do-not-reintroduce.md(R1~R9) 위반,
+            Cloud Functions 비용 설정(minInstances/memory)·발송(알림톡·메일) 자동 재시도,
+            클라이언트-서버 계약 드리프트, onSnapshot 구독 해제 누락, localCache/monthCache 무효화 누락.
+            실제 결함·회귀 위험 위주로, 사소한 스타일 지적은 생략.
+          pr_description.extra_instructions: "한국어로 간결하게 요약해줘."

@@ -1,0 +1,6 @@
+{
+  "_comment": "장애청소년 방과후활동 프로젝트. 분기 원본인 주간활동 운영 프로젝트(disability-record-app)로 절대 되돌리지 말 것.",
+  "projects": {
+    "default": "disability-after-school"
+  }
+}

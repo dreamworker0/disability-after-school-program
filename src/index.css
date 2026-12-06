@@ -1,0 +1,448 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-primary-50: #FFF5F1;
+  --color-primary-100: #FFE5DA;
+  --color-primary-200: #FFCAB8;
+  --color-primary-300: #FFA181;
+  --color-primary-400: #F47855;
+  --color-primary-500: #E85D36;
+  --color-primary-600: #C94325;
+  --color-primary-700: #A73520;
+  --color-primary-800: #872E20;
+  --color-primary-900: #70291F;
+  --color-primary-950: #3D130D;
+
+  --color-accent-50: #EEFCF9;
+  --color-accent-100: #D4F8F0;
+  --color-accent-200: #AAF0E2;
+  --color-accent-300: #75E0CF;
+  --color-accent-400: #42C8B5;
+  --color-accent-500: #22AA97;
+  --color-accent-600: #0F806F;
+  --color-accent-700: #12675B;
+  --color-accent-800: #145249;
+  --color-accent-900: #15443D;
+
+  --color-surface-50: #FFF9F2;
+  --color-surface-100: #F8EFE5;
+  --color-surface-200: #EBDCCD;
+  --color-surface-300: #D9C6B5;
+  --color-surface-400: #AA9481;
+  --color-surface-500: #7E6959;
+  --color-surface-600: #5D4D42;
+  --color-surface-700: #473A33;
+  --color-surface-800: #302723;
+  --color-surface-900: #211B18;
+  --color-surface-950: #120E0C;
+
+  --font-sans: "Pretendard", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  
+  --shadow-glass: 0 9px 28px rgba(112, 41, 31, 0.09);
+  --shadow-glass-lg: 0 17px 44px rgba(112, 41, 31, 0.15);
+  --shadow-inner-glow: inset 0 1px 0 0 rgba(255, 255, 255, 0.05);
+  
+  --blur-xs: 2px;
+  
+  --animate-fade-in: fadeIn 0.3s ease-out;
+  --animate-slide-up: slideUp 0.3s ease-out;
+  --animate-slide-down: slideDown 0.3s ease-out;
+  --animate-scale-in: scaleIn 0.2s ease-out;
+  --animate-pulse-soft: pulseSoft 2s ease-in-out infinite;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+}
+
+:root {
+  --app-canvas:
+    radial-gradient(circle at 8% 0%, rgba(232, 93, 54, 0.1), transparent 34%),
+    radial-gradient(circle at 94% 16%, rgba(34, 170, 151, 0.07), transparent 30%);
+  --app-card-bg: rgba(255, 252, 247, 0.9);
+  --app-card-border: rgba(255, 202, 184, 0.65);
+  --app-brand-shadow: 0 5px 16px rgba(201, 67, 37, 0.2);
+  --app-brand-shadow-hover: 0 9px 24px rgba(201, 67, 37, 0.28);
+}
+
+html.dark {
+  --app-canvas:
+    radial-gradient(circle at 8% 0%, rgba(232, 93, 54, 0.15), transparent 36%),
+    radial-gradient(circle at 94% 16%, rgba(34, 170, 151, 0.06), transparent 32%);
+  --app-card-bg: rgba(48, 39, 35, 0.88);
+  --app-card-border: rgba(244, 120, 85, 0.2);
+  --app-brand-shadow: 0 5px 16px rgba(244, 120, 85, 0.15);
+  --app-brand-shadow-hover: 0 9px 24px rgba(244, 120, 85, 0.22);
+}
+
+@keyframes fadeIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes slideUp {
+  0% { transform: translateY(10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes slideDown {
+  0% { transform: translateY(-10px); opacity: 0; }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes scaleIn {
+  0% { transform: scale(0.95); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes pulseSoft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  body {
+    @apply font-sans antialiased text-surface-900 bg-surface-50 dark:text-surface-100 dark:bg-surface-950;
+    background-image: var(--app-canvas);
+    background-attachment: fixed;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overscroll-behavior: none;
+    -webkit-overflow-scrolling: touch;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* 모바일 입력 필드 줌 방지 */
+  input[type="text"],
+  input[type="email"],
+  input[type="tel"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@layer components {
+
+  /* Glass morphism 카드 */
+  .glass-card {
+    @apply bg-white/80 backdrop-blur-md border border-white/20 rounded-2xl shadow-glass dark:bg-surface-800/80 dark:border-surface-700/50;
+    background-color: var(--app-card-bg);
+    border-color: var(--app-card-border);
+  }
+
+  .glass-card-dark {
+    @apply bg-surface-800/80 backdrop-blur-md border border-surface-700/50 rounded-2xl shadow-glass;
+  }
+
+  /* 버튼 베이스 */
+  .btn,
+  .btn-primary,
+  .btn-secondary,
+  .btn-danger,
+  .btn-success,
+  .btn-ghost,
+  .btn-outline,
+  .btn-soft-primary,
+  .btn-soft-blue,
+  .btn-soft-amber,
+  .btn-soft-red,
+  .btn-icon {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-medium transition-all duration-200 ease-out focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] dark:focus:ring-offset-surface-900;
+  }
+
+  .btn-primary {
+    @apply bg-primary-600 text-white hover:bg-primary-700 focus:ring-primary-500 shadow-md hover:shadow-lg;
+    box-shadow: var(--app-brand-shadow);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: var(--app-brand-shadow-hover);
+  }
+
+  .btn-secondary {
+    @apply bg-surface-100 text-surface-700 hover:bg-surface-200 focus:ring-surface-400 border border-surface-200 dark:bg-surface-700 dark:text-surface-200 dark:hover:bg-surface-600 dark:border-surface-600;
+  }
+
+  .btn-danger {
+    @apply bg-red-500 text-white hover:bg-red-600 focus:ring-red-400 shadow-md hover:shadow-lg;
+  }
+
+  .btn-success {
+    @apply bg-accent-600 text-white hover:bg-accent-700 focus:ring-accent-500 shadow-md hover:shadow-lg;
+  }
+
+  .btn-ghost {
+    @apply text-surface-600 hover:bg-surface-100 hover:text-surface-900 dark:text-surface-400 dark:hover:bg-surface-800 dark:hover:text-surface-100;
+  }
+
+  .btn-outline {
+    @apply border border-surface-300 text-surface-700 hover:bg-surface-100 hover:border-surface-400 focus:ring-surface-400 dark:border-surface-600 dark:text-surface-300 dark:hover:bg-surface-800 dark:hover:border-surface-500;
+  }
+
+  /* Soft 버튼 — 다크 모드 자동 적용 */
+  .btn-soft-primary {
+    @apply bg-primary-50 text-primary-600 hover:bg-primary-100 dark:bg-primary-900/30 dark:text-primary-400 dark:hover:bg-primary-900/50;
+  }
+
+  .btn-soft-blue {
+    @apply bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400 dark:hover:bg-blue-900/50;
+  }
+
+  .btn-soft-amber {
+    @apply bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-400 dark:hover:bg-amber-900/50;
+  }
+
+  .btn-soft-red {
+    @apply bg-red-50 text-red-600 hover:bg-red-100 dark:bg-red-900/30 dark:text-red-400 dark:hover:bg-red-900/50;
+  }
+
+  .btn-sm {
+    @apply text-sm px-3 py-1.5 rounded-lg;
+    min-height: 48px;
+    /* 모바일 접근성: 최소 터치 타겟 (D16 규칙: 48px) */
+  }
+
+  @media (min-width: 640px) {
+    .btn-sm {
+      min-height: auto;
+    }
+  }
+
+  .btn-lg {
+    @apply text-lg px-6 py-3 rounded-xl;
+  }
+
+  .btn-icon {
+    @apply p-2.5 rounded-xl;
+    min-height: 48px;
+    min-width: 48px;
+  }
+
+  /* 입력 필드 */
+  .input {
+    @apply w-full px-4 py-2.5 rounded-xl border border-surface-200 bg-white text-surface-900 placeholder:text-surface-400 focus:outline-none focus:ring-2 focus:ring-primary-500/30 focus:border-primary-500 transition-all duration-200 dark:bg-surface-800 dark:border-surface-600 dark:text-surface-100 dark:placeholder:text-surface-500;
+  }
+
+  .input-error {
+    @apply border-red-400 focus:ring-red-500/30 focus:border-red-500;
+  }
+
+  /* 다크 모드에서 date/time picker 아이콘 (캘린더, 시계) 흰색 처리 및 다크 테마 적용 */
+  :is(.dark) input[type="date"]::-webkit-calendar-picker-indicator,
+  :is(.dark) input[type="month"]::-webkit-calendar-picker-indicator {
+    background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23e4e4e7"><path d="M19 4h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20a2 2 0 0 0 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V10h14v10zM9 14H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2zm-8 4H7v-2h2v2zm4 0h-2v-2h2v2zm4 0h-2v-2h2v2z"/></svg>') !important;
+    opacity: 1 !important;
+  }
+
+  :is(.dark) input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: brightness(0) invert(1) !important;
+    opacity: 0.9 !important;
+  }
+
+  :is(.dark) input[type="date"],
+  :is(.dark) input[type="month"],
+  :is(.dark) input[type="time"] {
+    color-scheme: dark !important;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-surface-700 mb-1.5 dark:text-surface-300;
+  }
+
+  /* 뱃지 */
+  .badge,
+  .badge-primary,
+  .badge-success,
+  .badge-warning,
+  .badge-danger,
+  .badge-neutral {
+    @apply inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .badge-primary {
+    @apply bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300;
+  }
+
+  .badge-success {
+    @apply bg-accent-100 text-accent-700 dark:bg-accent-900/40 dark:text-accent-300;
+  }
+
+  .badge-warning {
+    @apply bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300;
+  }
+
+  .badge-danger {
+    @apply bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300;
+  }
+
+  .badge-neutral {
+    @apply bg-surface-100 text-surface-600 dark:bg-surface-700 dark:text-surface-400;
+  }
+
+  /* 사이드바 */
+  .sidebar-link {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-surface-600 hover:bg-primary-50 hover:text-primary-700 transition-all duration-200 dark:text-surface-400 dark:hover:bg-primary-900/30 dark:hover:text-primary-300;
+  }
+
+  .sidebar-link-active {
+    @apply bg-primary-50 text-primary-700 shadow-sm dark:bg-primary-900/30 dark:text-primary-300;
+  }
+
+  /* 스피너 */
+  .spinner {
+    @apply animate-spin rounded-full border-2 border-surface-200 border-t-primary-600 dark:border-surface-700 dark:border-t-primary-400;
+  }
+
+  /* 알림 드롭다운 — 모바일 우선 */
+  .notification-dropdown {
+    position: fixed;
+    top: 56px;
+    left: 16px;
+    right: 16px;
+    max-height: 70vh;
+    overflow-y: auto;
+    @apply bg-white rounded-2xl shadow-glass-lg border border-surface-100 z-50 animate-slide-down dark:bg-surface-800 dark:border-surface-700;
+  }
+
+  @media (min-width: 480px) {
+    .notification-dropdown {
+      position: absolute;
+      top: 100%;
+      left: auto;
+      right: 0;
+      margin-top: 0.5rem;
+      width: 20rem;
+      /* w-80 */
+      max-height: 24rem;
+      /* max-h-96 */
+    }
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-primary-600 to-primary-400;
+  }
+
+  /* 얇은 스크롤바 — 내부 스크롤 영역(모달·드롭다운)에서 OS 기본 스크롤바 대신 사용 */
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-surface-300) transparent;
+  }
+
+  :is(.dark) .custom-scrollbar {
+    scrollbar-color: var(--color-surface-600) transparent;
+  }
+
+  /* 스크롤바 완전 숨김 — 탭 바 등 가로 스와이프 영역 전용 */
+  .hide-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* ===== 토스트 애니메이션 ===== */
+.animate-slide-in {
+  animation: slideIn 0.3s ease-out;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+/* ===== 동작 줄이기 (OS 설정 prefers-reduced-motion: reduce) =====
+   컴포넌트마다 motion-reduce: 를 붙이지 않고 애니메이션 정의 쪽에서 한 번에 바꾼다.
+   - 이동·확대(slide-up/down, scale-in, 토스트 slide-in)는 투명도 페이드(fadeIn)로 바꾼다.
+     fadeIn 은 끝나면 원래 opacity 로 돌아가므로 요소가 투명한 채 남지 않는다.
+   - 스피너(animate-spin)는 로딩 글자 없이 아이콘만 있는 곳이 많아, 멈추면 화면이 굳은 것처럼
+     보인다. 멈추지 않고 느리게 돌린다.
+   - animate-pulse·animate-pulse-soft 는 투명도만 바뀌고 위치가 움직이지 않아 그대로 둔다.
+   - 전역 `* { animation: none !important }` 는 쓰지 않는다 — 스피너까지 멈춰 로딩 신호가
+     사라지고, 나중에 opacity:0 시작 + fill-mode 로 나타나는 요소가 생기면 숨겨진 채 남는다.
+   @theme 변수는 @layer theme 안에 나오므로, 레이어 밖의 :root 재정의가 이긴다. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --animate-slide-up: fadeIn 0.2s ease-out;
+    --animate-slide-down: fadeIn 0.2s ease-out;
+    --animate-scale-in: fadeIn 0.2s ease-out;
+    --animate-spin: spin 2.5s linear infinite;
+  }
+
+  .animate-slide-in {
+    animation: fadeIn 0.2s ease-out;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ===== 글자 크기 조절 (더보기 > 글자 크기) ===== */
+/* 보통: text-xs 13px, text-sm 15px (tailwind.config 기본값) */
+html.font-small .text-xs {
+  font-size: 0.625rem !important;
+  /* 10px */
+  line-height: 0.875rem !important;
+}
+
+html.font-small .text-sm {
+  font-size: 0.75rem !important;
+  /* 12px */
+  line-height: 1rem !important;
+}
+
+html.font-large .text-xs {
+  font-size: 0.9375rem !important;
+  /* 15px */
+  line-height: 1.25rem !important;
+}
+
+html.font-large .text-sm {
+  font-size: 1.0625rem !important;
+  /* 17px */
+  line-height: 1.5rem !important;
+}
+/* 인쇄(window.print) 시 다크 모드의 페이지 배경이 종이에 검게 찍히지 않도록 흰색을 강제한다.
+   (활동기록지 '인쇄' → PDF로 저장 시 문서 주변이 검정 테두리로 나오던 문제) */
+@media print {
+  html,
+  body {
+    background: #fff !important;
+  }
+}

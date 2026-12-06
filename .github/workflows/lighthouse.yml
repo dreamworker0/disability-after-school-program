@@ -1,0 +1,46 @@
+name: Lighthouse CI
+
+# 수동 실행 전용 (2026-09, 주간 cron 제거).
+# 이유: Lighthouse의 가치는 '회귀 탐지'인데 회귀는 코드가 바뀔 때만 생긴다.
+# 주간 cron은 master가 멈춰 있는 동안 같은 커밋을 반복 측정해 동일한 결과만 냈다
+# (08-30 / 09-06 / 09-13 3회 연속 동일 커밋 0ca31c7 측정, 전부 success).
+# 워크플로 자체는 남겨둔다 — lighthouserc.cjs 의 접근성 게이트
+# (categories:accessibility >= 0.8, error)는 장애인 서비스 앱의 핵심 가드라서
+# 배포 전/성능 작업 후 Actions 탭 > Run workflow 로 수동 실행해 확인한다.
+# 다시 자동화하려면: on.push.branches [master] 로 두면 master가 바뀔 때만 돈다.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Create .env file
+        run: echo "${{ secrets.ENV_FILE }}" > .env
+
+      - name: Build
+        run: npm run build
+
+      - name: Lighthouse CI
+        uses: treosh/lighthouse-ci-action@3e7e23fb74242897f95c0ba9cabad3d0227b9b18 # v12
+        with:
+          configPath: ./lighthouserc.cjs
+          uploadArtifacts: true
+          temporaryPublicStorage: true

@@ -1,0 +1,4 @@
+npm run type-check
+npm run check:agent-docs
+npm run check:functions-shared
+npx lint-staged

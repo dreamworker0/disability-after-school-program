@@ -1,0 +1,187 @@
+name: Deploy — 프로덕션 배포
+
+on:
+  # master push에 직접 반응하지 않고, 같은 커밋의 CI(린트·테스트·rules·E2E)가
+  # 성공으로 끝났을 때만 배포한다 — 검증되지 않은 코드가 프로덕션에 나가는 경로 차단.
+  # (필요 시 workflow_dispatch로 수동 배포 가능)
+  workflow_run:
+    workflows: ["CI — 린트 · 테스트 · 빌드"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+# 프로덕션 배포는 동시 실행을 직렬화하되, 진행 중인 배포는 취소하지 않는다(중단 위험 방지).
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  checks: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  # CI 성공 판정 + 배포할 변경이 있는지 검사.
+  # workflow_run 트리거에는 paths-ignore가 없어 워크플로/문서만 바뀐 푸시도 이벤트가
+  # 오므로, 여기서 diff로 걸러 기존 paths-ignore('.github/**', '**.md') 의미를 유지한다.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    outputs:
+      deploy: ${{ steps.guard.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'workflow_run'
+        with:
+          # CI가 검증한 바로 그 커밋 기준으로 판정한다
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Check deployable changes
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "::notice::수동 실행 — 변경 판정 없이 배포합니다."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # master 푸시는 PR 머지 커밋 단위이므로 first-parent diff가 해당 푸시의 변경 전체다.
+          CHANGED=$(git diff --name-only HEAD^ HEAD 2>/dev/null || true)
+          echo "변경 파일:"
+          echo "$CHANGED"
+          if [ -z "$CHANGED" ]; then
+            echo "::warning::diff 산출 실패 또는 빈 diff — 안전하게 배포를 진행합니다."
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif echo "$CHANGED" | grep -qvE '^\.github/|\.md$'; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::워크플로/문서만 변경된 푸시 — 배포를 생략합니다."
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: gate
+    if: needs.gate.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TZ: "Asia/Seoul"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # workflow_run의 기본 체크아웃은 기본 브랜치 HEAD라서, CI가 검증한 커밋을 명시한다.
+          # (workflow_dispatch면 head_sha가 비어 있어 기본 브랜치 HEAD가 그대로 쓰인다)
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Setup Node 22
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install functions dependencies
+        run: cd functions && npm ci
+
+      - name: Create .env files
+        run: |
+          # 프론트엔드 빌드용 .env 생성 (전체 포함)
+          echo "${{ secrets.ENV_FILE }}" > .env
+          echo "HOLIDAY_API_KEY=${{ secrets.HOLIDAY_API_KEY }}" >> .env
+          
+          # 백엔드(functions)용 .env 생성 (Secret Manager를 사용하는 키 제외)
+          # Secret Manager 키가 .env에 함께 있으면 바인딩 충돌로 함수 배포가 400으로 실패한다
+          # (2026-06-10 TOSS/GEMINI 전환 때 확인). ENV_FILE 내용과 무관하게 항상 걸러낸다.
+          echo "${{ secrets.ENV_FILE }}" | grep -vE '^(TOSS_SECRET_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN)=' > functions/.env
+          echo "HOLIDAY_API_KEY=${{ secrets.HOLIDAY_API_KEY }}" >> functions/.env
+
+      - name: Validate .env
+        # ENV_FILE 시크릿이 비거나 훼손된 채 배포되면 auth/invalid-api-key 번들이
+        # 라이브에 올라간다(2026-06-10 장애). 핵심 키가 없으면 빌드 전에 즉시 실패시킨다.
+        run: |
+          for key in VITE_FIREBASE_API_KEY VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_APP_ID ALIMTALK_PROXY_URL; do
+            grep -q "^${key}=.\+" .env || { echo "::error::.env에 ${key}가 없습니다 — ENV_FILE 시크릿을 확인하세요"; exit 1; }
+          done
+
+      - name: Build
+        run: npm run build
+
+
+      - name: Unit tests
+        run: npx vitest run
+
+      - name: Security audit
+        run: npm run audit
+
+      # 배포 대상 프로젝트는 리포 변수(vars.FIREBASE_PROJECT_ID)로만 지정한다.
+      # 하드코딩을 금지하는 이유: 이 코드베이스는 주간활동 리포에서 분기했고, ID가 소스에
+      # 박혀 있으면 방과후 리포에서 실수로 주간활동 운영 프로젝트에 배포될 수 있다.
+      - name: Resolve deploy target
+        env:
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -z "$FIREBASE_PROJECT_ID" ]; then
+            echo "::error::리포 변수 FIREBASE_PROJECT_ID 가 설정되지 않았습니다. Settings → Variables 에서 방과후 Firebase 프로젝트 ID를 등록하세요."
+            exit 1
+          fi
+          if [ "$FIREBASE_PROJECT_ID" = "disability-record-app" ]; then
+            echo "::error::FIREBASE_PROJECT_ID 가 주간활동 운영 프로젝트(disability-record-app)를 가리킵니다. 방과후 프로젝트 ID로 교체하세요."
+            exit 1
+          fi
+          echo "배포 대상: $FIREBASE_PROJECT_ID"
+
+      - name: Build Functions
+        run: cd functions && npm run build
+
+      # 백엔드(Functions·Rules·Indexes·Storage rules)를 Hosting 보다 먼저 올린다.
+      # 새 프론트가 먼저 라이브가 되면 아직 없는 함수·인덱스·규칙을 부르는 몇 분의 장애 창이 생긴다.
+      # (ROLLBACK/OPERATIONS 의 Rules → Functions → Hosting 순서와 맞춘다)
+      # storage 는 예전에 빠져 있어 storage.rules 변경이 수동 배포를 잊으면 반영되지 않았다.
+      - name: Deploy Functions & Rules & Indexes & Storage
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          jq . "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null
+          npx firebase-tools deploy --only functions,firestore:rules,firestore:indexes,storage --force --project "$FIREBASE_PROJECT_ID"
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+
+      - name: Deploy Hosting
+        # firebase-tools CLI로 직접 배포한다(아래 Functions 단계와 동일한 검증된 방식).
+        # 알려진 무해 오류: 릴리스가 라이브에 실제로 적용된 뒤에도 firebase-tools가
+        # HTTP 400("supplied version ... is the current active version")을 던지며 exit 1
+        # 한다(콘텐츠 무변경이거나 릴리스 재시도 레이스 시). 라이브 갱신은 정상 완료되므로
+        # (Last-Modified 갱신으로 확인) 이 특정 메시지만 성공으로 처리한다. 그 외 오류는 실패.
+        # 액션(action-hosting-deploy)도 동일 증상이라 액션→CLI 전환만으로는 해결되지 않음.
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS=$(mktemp)
+          echo "$FIREBASE_SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          jq . "$GOOGLE_APPLICATION_CREDENTIALS" > /dev/null
+          set +e
+          OUT=$(npx firebase-tools deploy --only hosting --force --project "$FIREBASE_PROJECT_ID" 2>&1)
+          CODE=$?
+          set -e
+          echo "$OUT"
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+          if [ "$CODE" -ne 0 ]; then
+            if echo "$OUT" | grep -q "is the current active version"; then
+              echo "::notice::호스팅 릴리스가 'current active version' 400을 반환했으나 라이브에 이미 반영됨 — 성공 처리(firebase-tools 알려진 무해 오류)."
+            else
+              exit "$CODE"
+            fi
+          fi
+
+
+

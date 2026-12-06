@@ -1,0 +1,113 @@
+version: 2
+updates:
+  # Actions 분 절감 (1) — 에코시스템당 major/minor/patch를 모두 한 PR로 묶는다.
+  # bump마다 개별 PR을 열면 (1) PR 수가 곱절로 늘고 (2) PR 하나 머지 때마다
+  # Dependabot이 나머지 열린 PR을 전부 리베이스→CI 재실행(캐스케이드)해 분을 태운다.
+  # 전면 그룹핑으로 이 두 비용을 함께 제거한다. 한 PR 안의 개별 bump는 리뷰 시 확인.
+  #
+  # Actions 분 절감 (2) — 세 생태계 모두 월 1회 (2026-09, weekly에서 완화).
+  # Dependabot 업데이트 잡이 이 리포 Actions 사용량의 85%를 차지하는데,
+  # 개발 속도가 이를 정당화하지 못한다(master 최종 변경 2026-08-24).
+  # 완화의 전제였던 "보안 패치는 스케줄과 무관"이 성립하도록 Dependabot
+  # alerts + security updates를 함께 켰다(private 리포라 기본 꺼져 있었음).
+  # 보안 업데이트는 아래 schedule을 타지 않고 취약점 발견 즉시 별도 PR로 올라온다.
+  # 되돌릴 때: 세 생태계의 interval을 weekly로 되돌리면 원복된다.
+  #
+  # Actions 분 절감 (3) — 보안 업데이트도 그룹핑(applies-to: security-updates).
+  # groups 는 기본적으로 version-updates 에만 적용된다. alerts 를 켜니 열린
+  # 취약점이 52건(high 33/medium 19) 드러났는데, 그룹 없이 두면 건당 개별 PR이
+  # 열려 각각 CI를 태우고 머지마다 나머지를 리베이스시켜(캐스케이드) 절감분을
+  # 도로 까먹는다. 보안 PR도 한 PR로 묶어 이를 막는다.
+  # 주의: open-pull-requests-limit 은 version updates 에만 적용되고
+  # 보안 업데이트에는 걸리지 않는다(그래서 그룹핑이 더 중요하다).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      all-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - major
+          - minor
+          - patch
+      security-all:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+    ignore:
+      # TypeScript 7 은 툴체인이 아직 못 따라왔다(2026-09 확인). major 보류:
+      #  - typescript-eslint 가 TS 7 미지원 → `npm run lint` 가 즉시 실패
+      #    (typescript-eslint#10940 에서 지원 추적 중)
+      #  - ts-jest@29 의 peer 가 typescript ">=4.3 <7" → functions 의 npm ci 가 ERESOLVE
+      # 실제로 PR #38(lint 실패)·#29(npm ci 실패)가 이 두 가지로 막혀 닫혔다.
+      # 두 도구가 TS 7 을 지원하면 이 항목을 지울 것.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: npm
+    directory: /functions
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - functions
+    groups:
+      all-dependencies:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - major
+          - minor
+          - patch
+      security-all:
+        applies-to: security-updates
+        patterns:
+          - "*"
+    ignore:
+      # firebase-functions@7의 peer 범위가 admin ^11||^12||^13 뿐이라 admin 14는
+      # ERESOLVE로 npm ci가 깨진다(문서화된 제약, security-deps-constraints).
+      # firebase-functions가 admin 14를 지원하기 전까지 major 업데이트 보류.
+      - dependency-name: "firebase-admin"
+        update-types: ["version-update:semver-major"]
+
+      # TypeScript 7 은 툴체인이 아직 못 따라왔다(2026-09 확인). major 보류:
+      #  - typescript-eslint 가 TS 7 미지원 → `npm run lint` 가 즉시 실패
+      #    (typescript-eslint#10940 에서 지원 추적 중)
+      #  - ts-jest@29 의 peer 가 typescript ">=4.3 <7" → functions 의 npm ci 가 ERESOLVE
+      # 실제로 PR #38(lint 실패)·#29(npm ci 실패)가 이 두 가지로 막혀 닫혔다.
+      # 두 도구가 TS 7 을 지원하면 이 항목을 지울 것.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+
+  # GitHub Actions는 커밋 SHA로 고정(공급망 보안)되어 있으므로,
+  # Dependabot이 SHA와 동봉 버전 주석(# vN)을 함께 최신으로 갱신한다.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+      - ci
+    groups:
+      all-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+        update-types:
+          - major
+          - minor
+          - patch
+      security-all-actions:
+        applies-to: security-updates
+        patterns:
+          - "*"

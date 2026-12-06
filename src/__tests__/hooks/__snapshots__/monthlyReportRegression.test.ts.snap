@@ -1,0 +1,54 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`월별정산 회귀 스냅샷 > computeDiscrepancies 출력 고정 1`] = `
+{
+  "b1": {
+    "issueDates": [],
+    "match": 1,
+    "mismatch": 0,
+    "mismatchDates": [],
+    "missingPlan": 0,
+    "missingPlanDates": [],
+    "missingRecord": 0,
+    "missingRecordDates": [],
+    "missingVoucher": 0,
+    "missingVoucherDates": [],
+  },
+}
+`;
+
+exports[`월별정산 회귀 스냅샷 > computeReportData 출력 고정 (합계/행) 1`] = `
+{
+  "programTime": 4.5,
+  "rows": [
+    {
+      "dailyCoop": 0,
+      "dailyExternal": 0,
+      "dailyInternal": 4.5,
+      "dailyTrans": 0,
+      "dayStr": "1",
+      "noteText": "특이사항 메모",
+      "planText": "09:30~12:00 계획미술
+13:00~15:00 계획체육",
+      "recordText": "09:30~12:00 미술
+13:00~15:00 체육",
+    },
+    {
+      "dailyCoop": 0,
+      "dailyExternal": 0,
+      "dailyInternal": 0,
+      "dailyTrans": 0,
+      "dayStr": "2",
+      "noteText": "",
+      "planText": "",
+      "recordText": "",
+    },
+  ],
+  "totalActivityTime": 4.5,
+  "totalCoopTime": 0,
+  "totalExternalTime": 0,
+  "totalInternalTime": 4.5,
+  "totalPlannedTime": 4.5,
+  "totalTransTime": 0,
+}
+`;

@@ -1,0 +1,115 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+.env
+.env.local
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Debug / temp files
+func_logs*.txt
+*_test.json
+
+# Build / lint / analysis temp output
+build-*.txt
+build_*.txt
+eslint-errors*
+eslint-output*
+eslint-report.*
+eslint-result*
+lint-out.*
+lint_*.txt
+lint-result.*
+lint-results*
+lint-analysis.*
+lint.json
+lint-text.txt
+errors.txt
+git-diff.txt
+git_log*.txt
+reflog.txt
+test-output.txt
+temp_*.txt
+tsc-*.txt
+tsc_*.log
+tsc_output.txt
+tsc.log
+
+# One-off scripts / scratch space
+scratch/
+fix-imports.cjs
+# Firebase
+.firebase/
+*-adminsdk-*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+
+# Secrets — never commit these
+functions/.env
+functions/.secret.local
+*.pem
+*.key
+
+# Functions
+functions/node_modules/
+functions/lib/
+
+# Test output
+test-results/
+playwright-report/
+coverage/
+e2e/emulator/.artifacts/
+
+# OS
+Thumbs.db
+Desktop.ini
+
+# Agent / AI
+.gemini/
+# Claude Code 플러그인(Superpowers)이 로컬에 만드는 작업 디렉터리 — 프로젝트 소스 아님
+.superpowers/
+# Multi-agent orchestration scratch (BRIEFING/handoff/progress/etc.) — not project source
+.agents/
+..agents/
+/agents/
+
+*storybook.log
+storybook-static
+
+# 인쇄 CSS 재현용 스크래치 (vendored html2pdf 번들 포함 — 프로젝트 소스 아님, 커밋 금지)
+scripts/print-css-repro/
+
+# FCM 서비스 워커는 빌드 산출물이다 — 템플릿(firebase-messaging-sw.template.js)만 추적한다.
+# predev/prebuild 가 .env 값을 주입해 매번 생성하므로, 추적하면 env 없는 환경의
+# 빈 config 가 커밋되는 사고가 난다(실제로 d296002 에서 projectId 등 3개가 비었다).
+public/firebase-messaging-sw.js
+
+# 마이그레이션 스크립트 백업 (운영 데이터 — orgId/uid/이용자 ID 포함, 커밋 금지)
+backups/
+
+# db-export 산출물 (운영 DB 원본 — 이용자·직원 실명 등 개인정보, 커밋 금지)
+seeds/
+
+# Claude Code 개인 설정 — 팀 공용 설정은 .claude/settings.json 에 둔다.
+# (과거에 추적되면서 firebase deploy 무확인 허용이 모든 세션에 퍼졌었다)
+.claude/settings.local.json

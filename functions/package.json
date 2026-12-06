@@ -1,0 +1,74 @@
+{
+    "name": "functions",
+    "description": "Cloud Functions for 장애청소년 방과후활동 지원 관리",
+    "scripts": {
+        "prebuild": "node scripts/sync-shared.mjs",
+        "build": "tsc",
+        "build:watch": "tsc --watch",
+        "pretest": "node scripts/sync-shared.mjs",
+        "test": "jest --verbose --testPathIgnorePatterns=emulator",
+        "test:emulator": "jest --verbose --runInBand --testPathPatterns=\"emulator\\.test\"",
+        "serve": "npm run build && firebase emulators:start --only functions",
+        "shell": "npm run build && firebase functions:shell",
+        "start": "npm run shell",
+        "deploy": "firebase deploy --only functions",
+        "logs": "firebase functions:log"
+    },
+    "engines": {
+        "node": "22"
+    },
+    "main": "lib/index.js",
+    "dependencies": {
+        "@google/genai": "^2.28.0",
+        "@sentry/node": "^11.6.0",
+        "firebase-admin": "^13.0.0",
+        "firebase-functions": "^7.4.0",
+        "nodemailer": "^10.1.0",
+        "uuid": "^14.0.3"
+    },
+    "devDependencies": {
+        "@types/express": "^5.0.6",
+        "@types/jest": "^30.0.0",
+        "@types/node": "^26.6.5",
+        "@types/nodemailer": "^8.0.2",
+        "firebase-functions-test": "^3.1.0",
+        "jest": "^30.5.1",
+        "rollup-plugin-visualizer": "^7.1.1",
+        "ts-jest": "^29.4.12",
+        "typescript": "^6.0.3"
+    },
+    "jest": {
+        "preset": "ts-jest",
+        "testEnvironment": "node",
+        "roots": [
+            "<rootDir>/src"
+        ],
+        "transform": {
+            "^.+\\.tsx?$": [
+                "ts-jest",
+                {
+                    "diagnostics": false
+                }
+            ],
+            "^.+\\.js$": [
+                "ts-jest",
+                {
+                    "diagnostics": false,
+                    "tsconfig": {
+                        "allowJs": true,
+                        "module": "commonjs"
+                    }
+                }
+            ]
+        },
+        "transformIgnorePatterns": [
+            "/node_modules/(?!uuid/)"
+        ]
+    },
+    "private": true,
+    "overrides": {
+        "minimatch": ">=9.0.5",
+        "uuid": "$uuid",
+        "form-data": ">=2.5.6 <3"
+    }
+}
