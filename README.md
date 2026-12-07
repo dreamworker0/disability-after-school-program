@@ -4,6 +4,14 @@
 
 > **서비스 URL**: [disability-after-school.web.app](https://disability-after-school.web.app) (Firebase 프로젝트: `disability-after-school`)
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+### 이 저장소에 대해
+
+- 공개 저장소 [dreamworker0/disability-after-school-program](https://github.com/dreamworker0/disability-after-school-program)은 실제 서비스를 운영하는 개발 저장소의 **공개 사본**입니다. 개발 저장소의 `master`를 주기적으로 옮겨 오며, 커밋 이력은 옮겨 온 단위로만 남습니다.
+- 실제 이용자 기록, 운영 데이터 백업, 환경변수·키 파일은 들어 있지 않습니다.
+- 버그 제보와 제안은 이슈로 남겨 주세요. 풀 리퀘스트는 개발 저장소에 옮겨 반영하므로 그대로 병합되지는 않습니다.
+
 ---
 
 ## 주요 기능
@@ -26,9 +34,11 @@
 ## 기술 스택
 
 ### 프론트엔드
-* **Core**: Vite 8 + React 19 + TypeScript 5.9
-* **상태 관리**: Zustand (글로벌 UI 상태)
+* **Core**: Vite 8 + React 19 + TypeScript 6
+* **상태 관리**: Zustand 5 (글로벌 UI 상태)
 * **스타일링**: TailwindCSS v4 (반응형, 다크 모드)
+* **인쇄**: 브라우저 기본 인쇄(`window.print()`) 기반 A4 출력
+* **모바일 앱**: PWA + Capacitor (`android/`, `ios/`)
 * **품질 관리**: Vitest (단위 테스트), Playwright (E2E 테스트)
 * **모니터링**: Sentry (`@sentry/react`)
 
@@ -69,11 +79,26 @@ cd functions && npm install && cd ..
 
 # 2. Git 프리커밋 훅 (Husky & Commitlint) 설치
 npm run prepare
+
+# 3. 환경변수 템플릿 복사 후 값 채우기
+cp .env.local.example .env.local
 ```
+
+### 내 Firebase 프로젝트로 실행하기
+
+`.firebaserc`의 기본 프로젝트(`disability-after-school`)는 운영 중인 서비스입니다. 직접 띄워 보려면 본인의 Firebase 프로젝트를 만들어 연결하세요.
+
+1. [Firebase 콘솔](https://console.firebase.google.com)에서 프로젝트를 만들고 웹 앱을 등록합니다.
+2. Authentication에서 **Google 로그인**을, 그리고 Firestore·Storage·Functions를 켭니다. Functions를 쓰려면 Blaze 요금제가 필요합니다.
+3. `firebase use --add`로 내 프로젝트를 고르고, 웹 앱 설정값을 `.env.local`에 넣습니다.
+4. App Check를 쓰려면 reCAPTCHA v3 사이트 키를 등록해 `VITE_RECAPTCHA_V3_SITE_KEY`에 넣습니다. 비워 두면 App Check를 요구하는 Cloud Functions 호출이 거부됩니다.
+5. 결제(토스페이먼츠), 알림톡, Sentry, 공휴일 API 같은 외부 연동은 값을 비워 두면 해당 기능만 동작하지 않습니다.
+
+실제 프로젝트 없이 확인하려면 에뮬레이터를 쓰세요. `npm run test:e2e:emulator`는 Auth·Firestore 에뮬레이터에 데모 데이터를 넣고 역할별 로그인과 주요 화면을 확인합니다. Java(JDK)가 필요합니다 (`e2e/emulator/README.md`).
 
 ### 환경변수 설정
 
-루트에 `.env` 파일 생성:
+루트 `.env.local` (전체 목록 — 템플릿에 없는 항목은 필요할 때 추가):
 
 ```env
 # Firebase (src/lib/firebase.ts)
@@ -103,7 +128,7 @@ VITE_SENTRY_DSN=...
 VITE_USE_EMULATORS=false
 ```
 
-`functions/.env` 파일 — **비밀이 아닌 설정만** 여기에 둔다:
+`functions/.env` 파일 (템플릿 없음, 직접 생성) — **비밀이 아닌 설정만** 여기에 둔다:
 
 ```env
 # Gmail SMTP 발신 계정 (nodemailer — 기관 승인/신청 알림 메일)
@@ -149,7 +174,10 @@ ALIMTALK_PROXY_TOKEN  # 알림톡 프록시 인증 토큰
 | `npm run lint` | ESLint 실행 |
 | `npm run type-check` | TypeScript 타입 검사 (`tsc --noEmit`) |
 | `npm test` | 단위 테스트 실행 (Vitest) |
-| `npm run test:e2e` | E2E 테스트 실행 (Playwright) |
+| `npm run test:e2e` | E2E 테스트 실행 (Playwright, mock 인증 — 비로그인 화면 위주) |
+| `npm run test:e2e:emulator` | 에뮬레이터 E2E (실제 인증·보안 규칙·데모 데이터) |
+| `npm run test:rules` | Firestore 보안 규칙 테스트 (에뮬레이터 필요) |
+| `cd functions && npm test` | Cloud Functions 단위 테스트 (Jest) |
 
 ### 유틸리티 및 스크립트
 | 명령어 | 설명 |
@@ -162,6 +190,8 @@ ALIMTALK_PROXY_TOKEN  # 알림톡 프록시 인증 토큰
 ---
 
 ## 배포
+
+운영 서비스는 개발 저장소의 `master`에 병합되면 GitHub Actions(`.github/workflows/deploy.yml`)로 자동 배포됩니다. 공개 저장소에서는 Actions가 꺼져 있습니다. 내 Firebase 프로젝트에 직접 배포할 때는 `firebase use`로 프로젝트를 확인한 뒤 아래 명령을 씁니다.
 
 ```bash
 # 전체 배포 (프론트 + Functions + Rules)
@@ -181,7 +211,9 @@ firebase deploy --only firestore:rules,storage
 ## 프로젝트 구조
 
 ```
-Disability_Weekly_Activity_Record_Management/
+disability-after-school-program/
+├── android/ · ios/                   Capacitor 모바일 앱 래퍼
+├── docs/                             운영 문서, 아키텍처 결정 기록(docs/decisions/)
 ├── public/
 │   ├── firebase-messaging-sw.js      FCM Service Worker
 │   └── manifest.json                 PWA 매니페스트
@@ -224,6 +256,17 @@ Disability_Weekly_Activity_Record_Management/
 
 ---
 
+## 더 읽을거리
+
+| 문서 | 내용 |
+|------|------|
+| `AI_RULES.md` | 반드시 지키는 두 규칙 — 데이터 안전 파싱(Zod), 인증 오류를 로그아웃으로 처리하지 않기 |
+| `.agent/rules/` | 코딩 규칙, 역할별 권한, Firestore 보안 규칙, 다시 들여오면 안 되는 것 목록 |
+| `docs/decisions/` | 아키텍처 결정 기록과 알려진 기술 부채 |
+| `OPERATIONS.md`, `ROLLBACK.md` | 배포·장애 대응 절차 |
+
+---
+
 ## 라이선스
 
-비공개 프로젝트
+[MIT](LICENSE) © 2026 소셜프리즘 (dreamworker0)
