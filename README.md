@@ -11,6 +11,7 @@
 - 공개 저장소 [dreamworker0/disability-after-school-program](https://github.com/dreamworker0/disability-after-school-program)은 실제 서비스를 운영하는 개발 저장소의 **공개 사본**입니다. 개발 저장소의 `master`를 주기적으로 옮겨 오며, 커밋 이력은 옮겨 온 단위로만 남습니다.
 - 실제 이용자 기록, 운영 데이터 백업, 환경변수·키 파일은 들어 있지 않습니다.
 - 버그 제보와 제안은 이슈로 남겨 주세요. 풀 리퀘스트는 개발 저장소에 옮겨 반영하므로 그대로 병합되지는 않습니다.
+- 보안 취약점은 공개 이슈 대신 비공개로 알려 주세요. 방법은 [SECURITY.md](SECURITY.md)에 있습니다.
 
 ---
 
