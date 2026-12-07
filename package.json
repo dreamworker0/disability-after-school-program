@@ -2,6 +2,7 @@
   "name": "disability-after-school-program-management",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "predev": "tsx scripts/generate-sw-config.ts",
@@ -29,6 +30,7 @@
     "audit": "tsx scripts/security-audit.ts",
     "health": "tsx scripts/check-functions-health.ts",
     "db-export": "tsx scripts/db-export.ts",
+    "sync:public": "tsx scripts/sync-public-repo.ts",
     "db-seed": "tsx scripts/seed-db.ts",
     "test:e2e": "playwright test",
     "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project demo-e2e-disability \"npx playwright test --config playwright.emulator.config.ts\"",

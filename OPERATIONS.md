@@ -197,6 +197,21 @@ firebase deploy --only firestore:rules,storage
    - 로컬 푸시: `SECURITY_AUDIT_ALLOW_HIGH=1 git push`
    - 배포: deploy.yml `Security audit` 단계에 `env: SECURITY_AUDIT_ALLOW_HIGH: "1"` 을 넣은 PR 을 올리고, 패치가 나오면 **반드시 되돌린다**.
 
+### 5.4 공개 저장소 동기화
+
+이 저장소(비공개)는 **공개로 바꾸지 않는다.** 커밋 이력과 PR 참조(`refs/pull/*`)에 실제 이용자 실명·장애 유형이 담긴 엑셀과 운영 DB 백업이 남아 있기 때문이다 (2026-12 삭제, [docs/방과후-분기-체크리스트.md](docs/방과후-분기-체크리스트.md) §4).
+공개본은 이력 없는 별도 저장소 [dreamworker0/disability-after-school-program](https://github.com/dreamworker0/disability-after-school-program) (MIT) 이고, `npm run sync:public` 으로만 갱신한다.
+
+```bash
+npm run sync:public             # 시험 실행 — 바뀌는 파일·뺀 파일·검사 결과만 출력
+npm run sync:public -- --push   # 실제 푸시 (origin/master 기준)
+```
+
+- 공개본에는 동기화할 때마다 `sync: 비공개 저장소 <sha> 반영` 커밋이 1개씩 쌓인다. 비공개 저장소의 커밋·작성자·메시지는 올라가지 않는다.
+- 표·문서 파일(`xlsx`·`csv`·`hwp`·`pdf` 등), `backups/`, `.env*`(예시 제외), 키·자격증명 파일은 **내용과 상관없이 뺀다.** 서식 샘플이 필요하면 실데이터 없는 파일을 공개본에만 따로 넣는다.
+- 아래면 멈춘다: 공개 저장소의 Actions 가 켜져 있음(배포 워크플로 방지), `LICENSE` 없음, 비밀키·주민등록번호·더미가 아닌 휴대전화 번호 발견. 실명은 패턴으로 못 잡으므로 실데이터 파일은 애초에 커밋하지 않는다.
+- 검사 규칙: `scripts/lib/publicSync.ts` (테스트 `scripts/__tests__/publicSync.test.ts`).
+
 ---
 
 ## 6. 모니터링 도구

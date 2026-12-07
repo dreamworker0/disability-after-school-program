@@ -26,6 +26,7 @@ Run from repo root unless noted. Node 22 is required (`fnm use 22`).
 | `npm run test:rules` | Firestore security rules unit tests (`npm run test:rules:ci` wraps in emulator) |
 | `npm run check:agent-docs` | Agent docs/skills sync check (also runs in CI + pre-commit) — keeps `.agent/`·CLAUDE.md·skill tables aligned with disk |
 | `npm run audit` / `health` / `db-export` / `db-seed` | Custom `tsx scripts/*.ts` utilities |
+| `npm run sync:public` | Dry-run sync of `origin/master` to the public, history-free repo `dreamworker0/disability-after-school-program` (`-- --push` to publish). **This repo itself must never be made public** — see `OPERATIONS.md` §5.4 |
 | `cd functions && npm test` | Jest (ts-jest) for Cloud Functions; emulator tests run separately via `npm run test:emulator` |
 | `cd functions && npm run build` | Compile Functions TS → `functions/lib/` (prebuild `functions/scripts/sync-shared.mjs` copies `faqData`·`legalVersions`·`beneficiaryReferences` from `src/` into the functions tree; `npm run check:functions-shared` guards drift in pre-commit + CI) |
 | `firebase deploy` / `--only functions` / `--only firestore:rules,storage` | Deploy |
