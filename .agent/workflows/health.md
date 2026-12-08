@@ -6,6 +6,6 @@ description: Cloud Functions 헬스 체크 실행
 
 1. Run Cloud Functions health check:
 ```
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; npm run health
+fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 24; npm run health
 ```
 Working directory: `.`

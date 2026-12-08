@@ -23,7 +23,7 @@ Vite + React 19 + Firebase PWA. 대부분의 의미 있는 화면은 **로그인
 
 ## 에뮬레이터 E2E — 사전 요구사항 (콜드 스타트 시 한 번)
 
-1. **Node 22**: `fnm use 22`
+1. **Node 24**: `fnm use 24`
 2. **Java(JDK)**: Firestore 에뮬레이터에 필요. `java -version`으로 확인(검증 환경엔 OpenJDK 21 존재).
 3. **firebase-tools**: `npx firebase --version` (devDependency 아님 — npx 캐시/글로벌 사용. 검증 시 15.19.0).
 4. **Playwright 브라우저**: 신규/CI 환경엔 미설치일 수 있다. 실패하면(`Executable doesn't exist ... chrome-headless-shell`):

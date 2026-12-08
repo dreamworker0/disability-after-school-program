@@ -72,7 +72,7 @@ gh run view <run-id> --log-failed    # 실패 스텝 로그만 출력
     ├── "Quota exceeded"
     │   └── Cloud Functions 할당량 확인, 불필요한 함수 정리
     └── "Precondition check failed"
-        └── Node.js 버전 확인: fnm use 22 && node --version
+        └── Node.js 버전 확인: fnm use 24 && node --version
 ```
 
 ## 3. Firestore Rules 배포 실패
@@ -124,7 +124,7 @@ gh run list --limit 5
 gh run view <run-id> --log-failed
 
 # Node.js 버전 확인
-fnm use 22 && node --version
+fnm use 24 && node --version
 
 # Firebase CLI 인증 상태
 firebase login:list
@@ -147,6 +147,6 @@ firebase firestore:rules:list
 - [ ] §0의 알려진 반복 이슈(무해 400·프리뷰 409·시크릿 overlap)인지 먼저 대조한다
 - [ ] 에러 메시지를 정확히 읽고 위 플로우차트에서 해당 경로를 따라간다
 - [ ] 로컬에서 빌드/린트/타입체크가 통과하는지 먼저 확인한다
-- [ ] Node.js 22 환경인지 확인한다 (`fnm use 22`)
+- [ ] Node.js 24 환경인지 확인한다 (`fnm use 24`)
 - [ ] 최근 변경된 파일이 에러의 원인인지 `git diff`로 확인한다
 - [ ] 해결 후 반드시 동일 명령으로 재검증한다 (수정을 master에 올리기 전엔 "수정함 ≠ 배포됨")

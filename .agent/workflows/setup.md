@@ -6,11 +6,11 @@ description: 프로젝트 초기 설정(의존성 설치, Husky 훅 설치, 로�
 
 처음 저장소를 클론받았거나 로컬 환경 최신화가 필요할 때 실행한다.
 
-## 0. Node 22 확인 (필수 — Node 24는 빌드 실패)
+## 0. Node 24 확인 (필수 — CI·배포·Functions 런타임과 같은 버전)
 
 // turbo
 ```bash
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; node --version
+fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 24; node --version
 ```
 
 ## 1. 패키지 의존성 설치 (+ `prepare`가 Husky 훅 자동 설치)

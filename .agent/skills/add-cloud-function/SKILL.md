@@ -13,7 +13,7 @@ description: functions/src/ 디렉터리에 새 Cloud Function을 추가하고 i
 functions/src/
 ├── index.ts       ← 엔트리: initializeApp() + setGlobalOptions() + re-export만
 ├── api/           ← onCall/onRequest (예: ocrDocument.ts, askAI.ts, joinOrganization.ts, holidayProxy.ts)
-├── triggers/      ← Firestore/Auth 트리거 (예: setCustomClaims.ts, notifyRoleChange.ts, onUserDelete.ts)
+├── triggers/      ← Firestore 트리거 (예: setCustomClaims.ts, notifyRoleChange.ts)
 ├── scheduler/     ← 스케줄 함수 (예: backupFirestore.ts, syncHolidays.ts, autoPurgeOrgs.ts)
 ├── caching/       ← 대시보드 통계 캐시 (computeDashboardStats.ts, refreshDashboardStats.ts)
 ├── utils/         ← 공유 헬퍼 + 일부 배포 함수 (helpers.ts, rateLimit.ts, constants.ts, secretParams.ts,

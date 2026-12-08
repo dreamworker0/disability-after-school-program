@@ -11,7 +11,7 @@ Cloud Functions 헬스 체크와 최근 로그를 한번에 확인합니다.
 
 // turbo
 ```
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; npm run health
+fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 24; npm run health
 ```
 Working directory: `.`
 

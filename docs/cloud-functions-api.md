@@ -205,16 +205,9 @@
 
 ---
 
-### 2.3 `onUserDelete`
+### 2.3 ~~`onUserDelete`~~ (삭제됨 — 2026-12)
 
-| 항목 | 내용 |
-|------|------|
-| **타입** | `auth.user().onDelete` (v1 Auth 트리거) |
-| **트리거 조건** | Firebase Auth 사용자 삭제 시 |
-| **설명** | 탈퇴한 사용자의 Firestore 문서를 익명화 처리 (개인정보 삭제) |
-| **응답 형식** | (반환값 없음) |
-| **권한 요구사항** | (트리거 — 권한 검사 없음) |
-| **비고** | v1 함수 (`firebase-functions/v1`). 이름, 이메일, 전화번호를 마스킹 처리하고 `status: 'disabled'`, `deletedAt` 기록 |
+1세대 Auth 트리거(`auth.user().onDelete`)였다. 1세대 함수는 Node 24 런타임을 지원하지 않고 2세대에는 계정 삭제 이벤트가 없어, Functions 를 Node 24 로 올리면서 스케줄러 [`anonymizeDeletedAuthUsers`](#36-anonymizedeletedauthusers)로 바꿨다.
 
 ---
 
@@ -295,6 +288,19 @@
 | **응답 형식** | (반환값 없음) |
 | **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
 | **비고** | `retryCount: 1`, `memory: 512MiB`, `timeout: 300s`. 실제 로직은 `caching/computeDashboardStats.ts`에 구현 |
+
+---
+
+### 3.6 `anonymizeDeletedAuthUsers`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onSchedule` |
+| **스케줄** | `40 3 * * *` — 매일 새벽 3시 40분 (KST) |
+| **설명** | Firebase Auth 계정이 삭제된 사용자의 `users/{uid}` 문서를 익명화 (개인정보 삭제). 예전 `onUserDelete` 트리거를 대체 |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
+| **비고** | `deletedAt` 이 없는 문서의 uid 를 Auth 에 100개씩 대조해 없는 계정만 익명화(이름·이메일·전화 마스킹, `status: 'disabled'`, `role`/`organizationId` null, `deletedAt` 기록). 계정 삭제 후 최대 하루 걸린다. Auth 에 없는 계정이 대상의 절반과 10건을 모두 넘으면 아무것도 바꾸지 않고 ERROR 로 멈춘다. 로직은 `utils/anonymizeDeletedUser.ts` |
 
 ---
 
@@ -399,5 +405,5 @@
 | **admin / superAdmin** | `disableUser`, `createOrder` |
 | **superAdmin 전용** | `restoreUser`, `regenerateFeedbackDraft`, `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `sendFeedbackReply`, `refreshDashboardStats` |
 | **기관 소속 사용자** | `sendAdminNotice` |
-| **트리거 (권한 없음)** | `setCustomClaims`, `trackFirstEmployee`, `onUserDelete`, `notifyRoleChange`, `generateFeedbackDraft`, `notifyNewApplication` |
-| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `computeDashboardStats` |
+| **트리거 (권한 없음)** | `setCustomClaims`, `trackFirstEmployee`, `notifyRoleChange`, `generateFeedbackDraft`, `notifyNewApplication` |
+| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `computeDashboardStats`, `anonymizeDeletedAuthUsers` |

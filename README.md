@@ -46,7 +46,7 @@
 ### 백엔드 & 인프라
 * **인증**: Firebase Auth (Google 로그인 전용)
 * **데이터베이스**: Cloud Firestore (실시간 구독 + 하이브리드 캐시)
-* **서버리스**: Cloud Functions for Firebase (TypeScript ESM, Node.js 22)
+* **서버리스**: Cloud Functions for Firebase (TypeScript ESM, Node.js 24)
 * **호스팅**: Firebase Hosting
 * **모니터링 & AI**: Sentry (`@sentry/node`), Google GenAI (`@google/genai`)
 * **알림톡**: 알리고 API + Cafe24 PHP 프록시 (카카오 알림톡)
@@ -67,9 +67,9 @@
 
 ### 사전 요구사항
 
-- **Node.js 22 LTS** (필수)
+- **Node.js 24 LTS** (필수)
 - Firebase CLI (`npm i -g firebase-tools`)
-- `fnm use 22`로 Node 버전 전환 권장
+- `fnm use 24`로 Node 버전 전환 권장
 
 ### 설치 및 환경 설정
 
@@ -196,7 +196,7 @@ ALIMTALK_PROXY_TOKEN  # 알림톡 프록시 인증 토큰
 
 ```bash
 # 전체 배포 (프론트 + Functions + Rules)
-fnm use 22
+fnm use 24
 npm run build
 firebase deploy
 

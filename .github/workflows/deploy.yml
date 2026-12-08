@@ -78,10 +78,10 @@ jobs:
           # (workflow_dispatch면 head_sha가 비어 있어 기본 브랜치 HEAD가 그대로 쓰인다)
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Setup Node 22
+      - name: Setup Node 24
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v6
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies

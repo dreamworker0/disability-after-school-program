@@ -6,7 +6,7 @@
  * `getFirestore()` 를 호출 시점에 지연 평가해 모듈 로드 순서에 묶이지 않는다.
  *
  * 왜 익명화(tombstone)가 아닌 참조 정리인가:
- * `onUserDelete`(Auth 탈퇴)는 문서를 남기고 익명화하지만, 그때도 `organizationId` 를 null 로
+ * Auth 계정 삭제(`anonymizeDeletedAuthUsers`, 예전 `onUserDelete`)는 문서를 남기고 익명화하지만, 그때도 `organizationId` 를 null 로
  * 지운다 — 기관 멤버 쿼리(`where organizationId == orgId`)에 잡히지 않게 하려는 의도적
  * 동작이다. 기관 이탈도 `organizationId` 가 비어야 초대 코드 화면으로 갈 수 있다
  * (`AuthGuard`). 어느 쪽이든 그 문서는 기관 멤버 조회 결과에서 사라지므로 "문서를 남기면

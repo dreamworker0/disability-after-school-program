@@ -42,7 +42,6 @@ export { confirmPayment } from "./api/confirmPayment";
 // =======================
 export { setCustomClaims } from "./triggers/setCustomClaims";
 export { trackFirstEmployee } from "./triggers/trackFirstEmployee";
-export { onUserDelete } from "./triggers/onUserDelete";
 export { cleanupUserReferences } from "./triggers/cleanupUserReferences";
 export { notifyRoleChange } from "./triggers/notifyRoleChange";
 export { autoApproveOrgApplication } from "./triggers/autoApproveOrgApplication";
@@ -58,6 +57,8 @@ export { cleanupRateLimits } from "./scheduler/cleanupRateLimits";
 export { computeDashboardStats } from "./scheduler/computeDashboardStatsScheduler";
 export { auditOrphanReferences } from "./scheduler/auditOrphanReferences";
 export { reconcileRevokedAccess } from "./scheduler/reconcileRevokedAccess";
+// Auth 계정 삭제 후 사용자 문서 익명화 — 1세대 onUserDelete 트리거를 대체(Node 24 전환, 2026-12)
+export { anonymizeDeletedAuthUsers } from "./scheduler/anonymizeDeletedAuthUsers";
 
 // =======================
 // 4. Utils (알림 및 공통 헬퍼)

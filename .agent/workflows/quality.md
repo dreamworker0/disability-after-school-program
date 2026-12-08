@@ -11,7 +11,7 @@ description: 코드 품질 종합 점검 — 보안 감사 + ESLint + 미사용 
 
 // turbo
 ```
-fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 22; npm run audit
+fnm env --use-on-cd --shell powershell | Out-String | Invoke-Expression; fnm use 24; npm run audit
 ```
 Working directory: `.`
 

@@ -8,11 +8,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-장애청소년 방과후 교실 기록관리 시스템 (PWA) — multi-tenant web app for social welfare organizations to manage disability activity support records, weekly/monthly plans, OCR-driven org verification, and Kakao alimtalk/FCM notifications. Frontend is Vite + React 19 + TS; backend is Firebase (Firestore, Auth, Cloud Functions ESM on Node 22, Storage, Hosting).
+장애청소년 방과후 교실 기록관리 시스템 (PWA) — multi-tenant web app for social welfare organizations to manage disability activity support records, weekly/monthly plans, OCR-driven org verification, and Kakao alimtalk/FCM notifications. Frontend is Vite + React 19 + TS; backend is Firebase (Firestore, Auth, Cloud Functions ESM on Node 24, Storage, Hosting).
 
 ## Commands
 
-Run from repo root unless noted. Node 22 is required (`fnm use 22`).
+Run from repo root unless noted. Node 24 is required (`fnm use 24`).
 
 | Command | Purpose |
 |---|---|
@@ -39,7 +39,7 @@ Pre-commit hook (`.husky/pre-commit`) runs four gates: `npm run type-check` → 
 
 원격 컨테이너에서 돌고 있다면 (`$CLAUDE_CODE_REMOTE == "true"`) 로컬과 다음이 다르다:
 
-- **의존성**: 매 세션 클론이 새로 만들어져 `node_modules`가 없다. SessionStart 훅(`.claude/hooks/session-start.sh`)이 루트+`functions/`에 `npm ci`를 돌리고 `TZ=Asia/Seoul`(CI와 동일, 컨테이너 기본값은 UTC)을 세팅한다. `fnm`은 불필요 — Node 22가 기본이다.
+- **의존성**: 매 세션 클론이 새로 만들어져 `node_modules`가 없다. SessionStart 훅(`.claude/hooks/session-start.sh`)이 루트+`functions/`에 `npm ci`를 돌리고 `TZ=Asia/Seoul`(CI와 동일, 컨테이너 기본값은 UTC)을 세팅한다. `fnm`은 불필요 — 컨테이너에 깔린 Node(이 문서를 쓸 때는 22)를 그대로 쓴다. 배포·CI 기준은 Node 24다.
 - **`gh` CLI가 없다**: Actions 감시는 GitHub MCP로 — `mcp__github__actions_list` → `mcp__github__actions_get` → `mcp__github__get_job_logs`(`failed_only: true`).
 - **`.env`가 없다**: `.gitignore` 대상이라 클론에 없다. lint/type-check/build/test는 그래도 전부 통과하지만, **그 빌드로 배포하면 안 된다** — 자세한 금지선은 `.agent/rules/deploy-guard.md` §5. 요약: 클라우드에서 `firebase deploy` 금지. (`public/firebase-messaging-sw.js`는 2026-09부터 `.gitignore` 대상이라 더 이상 커밋 사고가 나지 않는다.)
 - **화면 확인**: 컨테이너의 `localhost:5173`은 사용자 브라우저에서 열 수 없다. Playwright 스크린샷으로 확인한다 (`.claude/skills/run-app/SKILL.md`).
