@@ -27,7 +27,7 @@ gh run view <run-id> --log-failed    # 실패 스텝 로그만 출력
 |------|-----------|
 | Hosting 배포가 400 `"...is the current active version"`으로 exit 1 | firebase-tools의 알려진 무해 오류(콘텐츠 무변경·릴리스 재시도 레이스). 릴리스는 이미 라이브 반영됨. deploy.yml의 Deploy Hosting 스텝이 이 메시지만 성공 처리한다(2026-06-26, 커밋 `60f5e25`·`70d6032`에서 CLI 전환+처리). 그 외 400은 진짜 실패로 취급. |
 | PR 프리뷰 채널 409 `"already exists"` / 'Deploy Preview' 체크런 빨강 | raw CLI `hosting:channel:deploy`의 버그(존재하지 않는 채널에도 409). `preview.yml`은 FirebaseExtended action-hosting-deploy + `continue-on-error` + `repoToken` 생략으로 해결됨(커밋 `73b8ec6`→`9fae896`→`583c557`→`e6b740b`). 프리뷰 URL은 스텝 로그에서 확인. |
-| Functions 배포 400 `"Secret environment variable overlaps non secret environment variable"` | Secret Manager 키(TOSS_SECRET_KEY·GEMINI_API_KEY·GMAIL_APP_PASSWORD·ALIMTALK_PROXY_TOKEN)가 `functions/.env`에 중복 존재. deploy.yml이 항상 걸러내지만, **새 시크릿 추가 시 deploy.yml의 grep 필터 목록에도 추가**해야 한다. |
+| Functions 배포 400 `"Secret environment variable overlaps non secret environment variable"` | Secret Manager 키(TOSS_SECRET_KEY·ANTHROPIC_API_KEY·GEMINI_API_KEY·GMAIL_APP_PASSWORD·ALIMTALK_PROXY_TOKEN)가 `functions/.env`에 중복 존재. deploy.yml이 항상 걸러내지만, **새 시크릿 추가 시 deploy.yml의 grep 필터 목록에도 추가**해야 한다. |
 | 빌드는 성공했는데 라이브가 `auth/invalid-api-key` | `ENV_FILE` 시크릿 훼손(2026-06-10 장애). deploy.yml의 "Validate .env" 스텝이 사전 차단 — 이 스텝에서 실패하면 GitHub Secrets의 ENV_FILE부터 확인. |
 
 ---

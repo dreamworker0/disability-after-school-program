@@ -20,7 +20,8 @@ API 시크릿은 `firebase-functions/params`의 `defineSecret`으로 정의하�
 | 시크릿 | 정의 위치 |
 |--------|----------|
 | `TOSS_SECRET_KEY` | `functions/src/api/confirmPayment.ts` |
-| `GEMINI_API_KEY` | `functions/src/api/ocrDocument.ts`, `askAI.ts`, `generateFeedbackDraft.ts`, `regenerateFeedbackDraft.ts` |
+| `ANTHROPIC_API_KEY` | `functions/src/utils/secretParams.ts` (공용 — `aiKeys()` 로 `utils/aiClient.ts` 에 전달) |
+| `GEMINI_API_KEY` | `functions/src/utils/secretParams.ts` (공용 — Claude 실패 시 대체) |
 | `GMAIL_APP_PASSWORD` | `functions/src/utils/secretParams.ts` (공용) |
 | `ALIMTALK_PROXY_TOKEN` | `functions/src/utils/secretParams.ts` (공용) |
 

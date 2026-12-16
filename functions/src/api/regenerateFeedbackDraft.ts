@@ -1,38 +1,16 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
-import { defineSecret } from "firebase-functions/params";
-import { GoogleGenAI } from "@google/genai";
 import { buildFaqPromptText } from "../utils/faqData";
 import { getServiceUrl } from "../utils/serviceUrls";
 import { loadFeedbackImages } from "../utils/feedbackImages";
+import { buildPastExamplesText } from "../utils/feedbackExamples";
 import { checkRateLimitByUid } from "../utils/rateLimit";
 import { getRateLimits } from "../utils/constants";
-
-const geminiApiKey = defineSecret("GEMINI_API_KEY");
+import { generateAiText } from "../utils/aiClient";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, aiKeys } from "../utils/secretParams";
 const db = getFirestore();
 
-/** 최근 답변 완료된 피드백을 조회하여 few-shot example 텍스트 생성 */
-async function buildPastExamplesText(limit = 5): Promise<string> {
-    const snap = await db
-        .collection("feedbacks")
-        .where("status", "==", "resolved")
-        .orderBy("repliedAt", "desc")
-        .limit(limit)
-        .get();
-
-    if (snap.empty) return "";
-
-    const examples = snap.docs.map((doc) => {
-        const d = doc.data();
-        const question = d.message || d.content || "";
-        const finalReply = d.reply || "";
-        return `---\n의견: "${question}"\n최종 답변: "${finalReply}"`;
-    });
-
-    return `\n[과거 답변 사례 — 이 스타일과 톤을 참고하세요]\n${examples.join("\n")}\n`;
-}
-
-/** Gemini 응답 JSON 파싱 */
+/** AI 응답 JSON 파싱 */
 function parseAiResponse(text: string): {
     faqId: string | null;
     confidence: number;
@@ -57,7 +35,8 @@ function parseAiResponse(text: string): {
 }
 
 export const regenerateFeedbackDraft = onCall(
-    { region: "asia-northeast3", timeoutSeconds: 60, enforceAppCheck: true, secrets: [geminiApiKey] },
+    // Claude 대기(최대 45초) 뒤 Gemini 대체까지 들어가도록 60초 → 120초
+    { region: "asia-northeast3", timeoutSeconds: 120, enforceAppCheck: true, secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY] },
     async (request) => {
         // 인증 확인
         if (!request.auth) {
@@ -68,7 +47,7 @@ export const regenerateFeedbackDraft = onCall(
             throw new HttpsError("permission-denied", "시스템 관리자만 권한이 있습니다.");
         }
 
-        // superAdmin 전용이라도 버튼 연타·스크립트 실수가 곧 Gemini 비용이므로 상한을 건다(주간활동과 동일).
+        // superAdmin 전용이라도 버튼 연타·스크립트 실수가 곧 AI 비용이므로 상한을 건다(주간활동과 동일).
         const rl = await getRateLimits("regenerateFeedbackDraft");
         await checkRateLimitByUid("regenerateFeedbackDraft", request.auth.uid, rl.max, rl.windowSec, { failClosed: true });
 
@@ -98,9 +77,9 @@ export const regenerateFeedbackDraft = onCall(
             const faqText = buildFaqPromptText();
 
             // 2. 과거 답변 사례 조회
-            const pastExamples = await buildPastExamplesText(5);
+            const pastExamples = await buildPastExamplesText(db, 5);
 
-            // 3. Gemini 프롬프트 구성
+            // 3. 프롬프트 구성
             const prompt = `당신은 '장애청소년 방과후 교실 기록관리 시스템'의 고객 지원 담당자입니다.
 사용자의 의견에 친절하고 비전문가도 쉽게 이해할 수 있는 일상적인 언어로 답변 초안을 작성해주세요.
 
@@ -128,19 +107,20 @@ ${pastExamples}
 
 매칭되는 FAQ가 없다면 faqId를 null로 설정하세요.`;
 
-            // 4. 첨부 이미지 처리 및 Gemini API 호출
+            // 4. 첨부 이미지 처리 및 AI 호출 (Claude → 실패 시 Gemini)
             //    imageUrls 는 클라이언트가 쓴 값 — 임의 주소 fetch 대신 작성자 본인 Storage 폴더만 Admin SDK 로 읽는다
             const images = await loadFeedbackImages(data.imageUrls, data.authorUid, "regenerateFeedbackDraft");
-            const parts: Array<{ text?: string; inlineData?: { data: string; mimeType: string } }> = [
-                { text: prompt },
-                ...images.map((inlineData) => ({ inlineData })),
-            ];
-
-            const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-            const response = await ai.models.generateContent({
-                model: "gemini-3.1-flash-lite",
-                contents: [{ role: "user", parts }],
-            });
+            const response = await generateAiText(
+                {
+                    task: "feedbackDraft",
+                    logTag: "regenerateFeedbackDraft",
+                    content: [
+                        { type: "text", text: prompt },
+                        ...images.map((img) => ({ type: "media" as const, data: img.data, mimeType: img.mimeType })),
+                    ],
+                },
+                aiKeys(),
+            );
 
             const text = response.text?.trim() || "";
             const result = parseAiResponse(text);

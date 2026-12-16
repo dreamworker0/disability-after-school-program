@@ -53,23 +53,45 @@ beforeEach(async () => {
   await env.clearFirestore();
 });
 
+// 클라이언트 생성은 superAdmin 만 (2026-12 보안 점검). 예전에는 같은 기관 멤버에게도 열려 있어,
+// 직원이 관리자에게 '운영팀 답변'(type:'feedback_reply')처럼 보이는 낚시 알림을 꾸밀 수 있었다.
+// 화면에서 알림을 만드는 곳은 superAdmin 신청 관리뿐이고, 나머지는 Cloud Functions(Admin SDK)가 만든다.
 describe('notifications — create authorization', () => {
-  it('org member can create notification for a recipient in the same org', async () => {
+  const sameOrg = { targetUid: 'recipient-A', organizationId: ORG_A, title: 'notice', message: 'm', read: false };
+
+  it('org member CANNOT create a notification even for a recipient in the same org', async () => {
     await seedUser('recipient-A', ORG_A);
     const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertSucceeds(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n1'), {
-        targetUid: 'recipient-A',
+    await assertFails(
+      setDoc(doc(ctx.firestore(), 'notifications', 'n1'), { ...sameOrg, senderUid: EMP_A.uid, type: 'info' }),
+    );
+  });
+
+  it('org member CANNOT forge an operator reply (feedback_reply) with a disguised link', async () => {
+    await seedUser(ADMIN_A.uid, ORG_A);
+    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
+    await assertFails(
+      setDoc(doc(ctx.firestore(), 'notifications', 'n-phish'), {
+        targetUid: ADMIN_A.uid,
         organizationId: ORG_A,
         senderUid: EMP_A.uid,
-        title: 'hi',
-        message: 'same-org',
+        type: 'feedback_reply',
+        title: '[운영팀] 계정 재인증 필요',
+        message: '[https://app.example/login](https://evil.example)',
+        read: false,
       }),
     );
   });
 
-  it('org member CANNOT create notification for a recipient in another org (cross-tenant)', async () => {
-    // 수신자는 ORG_B 소속인데 발신자(EMP_A, ORG_A)가 자기 org로 태깅해 꽂으려는 시도
+  it('admin CANNOT create a notification for a recipient in own org', async () => {
+    await seedUser('recipient-A', ORG_A);
+    const ctx = authed(env, ADMIN_A.uid, ADMIN_A.claims);
+    await assertFails(
+      setDoc(doc(ctx.firestore(), 'notifications', 'n6'), { ...sameOrg, senderUid: ADMIN_A.uid }),
+    );
+  });
+
+  it('org member CANNOT create a notification for a recipient in another org (cross-tenant)', async () => {
     await seedUser('recipient-B', ORG_B);
     const ctx = authed(env, EMP_A.uid, EMP_A.claims);
     await assertFails(
@@ -83,100 +105,16 @@ describe('notifications — create authorization', () => {
     );
   });
 
-  it('org member CANNOT create notification for an unknown recipient uid', async () => {
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertFails(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n3'), {
-        targetUid: 'ghost-uid',
-        organizationId: ORG_A,
-        senderUid: EMP_A.uid,
-        title: 'x',
-        message: 'no such user',
-      }),
-    );
-  });
-
-  it('org member CANNOT spoof organizationId of another org', async () => {
-    await seedUser('recipient-B', ORG_B);
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertFails(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n4'), {
-        targetUid: 'recipient-B',
-        organizationId: ORG_B,
-        senderUid: EMP_A.uid,
-        title: 'x',
-        message: 'foreign org tag',
-      }),
-    );
-  });
-
-  it('superAdmin can create notification for any recipient regardless of org', async () => {
+  it('superAdmin can create notification for any recipient regardless of org (신청 관리 화면)', async () => {
     await seedUser('recipient-B', ORG_B);
     const ctx = authed(env, SUPER.uid, SUPER.claims);
     await assertSucceeds(
       setDoc(doc(ctx.firestore(), 'notifications', 'n5'), {
         targetUid: 'recipient-B',
         organizationId: ORG_B,
+        type: 'info',
         title: 'approval',
         message: 'from platform',
-      }),
-    );
-  });
-
-  it('admin can create notification for a recipient in own org', async () => {
-    await seedUser('recipient-A', ORG_A);
-    const ctx = authed(env, ADMIN_A.uid, ADMIN_A.claims);
-    await assertSucceeds(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n6'), {
-        targetUid: 'recipient-A',
-        organizationId: ORG_A,
-        senderUid: ADMIN_A.uid,
-        title: 'notice',
-        message: 'team announcement',
-      }),
-    );
-  });
-});
-
-// 발신자 위장·필드 주입 — 같은 기관 안에서도 '관리자가 보낸 공지'로 꾸며 링크를 누르게 하는 경로다.
-// (주간활동 6555cea. 위 정상 경로 테스트는 assertion 을 뒤집지 않고 payload 에 senderUid 만 더했다)
-describe('notifications — 발신자 고정·필드 화이트리스트', () => {
-  const base = { targetUid: 'recipient-A', organizationId: ORG_A, title: 'notice', message: 'm' };
-
-  it('org member CANNOT spoof senderUid as another user', async () => {
-    await seedUser('recipient-A', ORG_A);
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertFails(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n-spoof'), { ...base, senderUid: ADMIN_A.uid }),
-    );
-  });
-
-  it('org member CANNOT omit senderUid', async () => {
-    await seedUser('recipient-A', ORG_A);
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertFails(setDoc(doc(ctx.firestore(), 'notifications', 'n-nosender'), base));
-  });
-
-  it('org member CANNOT inject fields outside the schema', async () => {
-    await seedUser('recipient-A', ORG_A);
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertFails(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n-inject'), {
-        ...base,
-        senderUid: EMP_A.uid,
-        isOfficial: true,
-      }),
-    );
-  });
-
-  it('createNotification 형태(senderUid·read·createdAt 포함)는 허용', async () => {
-    await seedUser('recipient-A', ORG_A);
-    const ctx = authed(env, EMP_A.uid, EMP_A.claims);
-    await assertSucceeds(
-      setDoc(doc(ctx.firestore(), 'notifications', 'n-ok'), {
-        ...base,
-        type: 'info',
-        senderUid: EMP_A.uid,
         read: false,
         createdAt: new Date(),
       }),

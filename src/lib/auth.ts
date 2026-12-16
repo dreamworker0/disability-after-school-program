@@ -1,6 +1,8 @@
 import { signInWithPopup, signOut, getRedirectResult } from 'firebase/auth';
 import type { AuthError } from 'firebase/auth';
-import { auth, googleProvider } from './firebase';
+import { terminate, clearIndexedDbPersistence } from 'firebase/firestore';
+import { auth, db, googleProvider } from './firebase';
+import { clearAllMonths } from './monthCache';
 import { logger } from './logger';
 import { isNativeApp } from './env';
 
@@ -53,6 +55,31 @@ export const handleRedirectResult = async () => {
     }
 };
 
+/**
+ * 이 브라우저에 남은 기관 데이터를 지운다 — 로그아웃 직후 호출.
+ *
+ * Firestore 는 읽은 문서를 IndexedDB 에 보관하고(persistentLocalCache), 월별 활동 캐시와 Storage 이미지
+ * 캐시도 따로 남는다. 로그아웃이 로그인 상태만 끊으면 공용 PC 에서 다음 사람이 개발자 도구로 이용자의
+ * 이름·생년월일·장애유형·특이사항을 계정 없이 읽을 수 있었다(2026-12 보안 점검).
+ *
+ * terminate 뒤의 Firestore 인스턴스는 다시 쓸 수 없으므로 끝에 로그인 화면으로 새로 이동한다.
+ * 다른 탭이 같은 저장소를 열고 있으면 Firestore 저장소 삭제는 실패할 수 있다 — 로그아웃은 막지 않는다.
+ */
+async function clearLocalUserData(): Promise<void> {
+    await clearAllMonths();
+    try {
+        if (typeof caches !== 'undefined') await caches.delete('firebase-storage');
+    } catch (err) {
+        logger.warn('[Auth] 이미지 캐시 삭제 실패:', err);
+    }
+    try {
+        await terminate(db);
+        await clearIndexedDbPersistence(db);
+    } catch (err) {
+        logger.warn('[Auth] Firestore 로컬 저장소 삭제 실패:', err);
+    }
+}
+
 export const logout = async () => {
     try {
         if (isNativeApp()) {
@@ -67,4 +94,7 @@ export const logout = async () => {
         
         throw error;
     }
+    await clearLocalUserData();
+    // terminate 한 Firestore 인스턴스로는 화면이 동작하지 않는다 — 새로 불러온다.
+    window.location.assign('/login');
 };

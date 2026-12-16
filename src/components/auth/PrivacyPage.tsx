@@ -44,10 +44,23 @@ const OVERSEAS_TRANSFERS: {
             '이메일 수신자 주소, 이름, 기관명',
             '푸시 알림 기기 토큰',
         ],
-        purpose: '클라우드 인프라(인증·데이터베이스·파일 저장) 운영, 생성형 AI 처리, 안내 이메일 발송, 푸시 알림 발송',
+        purpose: '클라우드 인프라(인증·데이터베이스·파일 저장) 운영, 생성형 AI 처리(Anthropic Claude API를 이용할 수 없을 때의 대체 처리), 안내 이메일 발송, 푸시 알림 발송',
         method: '서비스 이용 시점에 HTTPS(SSL/TLS) 암호화 통신으로 수시 전송',
         retention: '회원 탈퇴 또는 위탁계약 종료 시까지 (증빙서류 사본은 심사 완료 후 30일)',
         note: '인증·데이터베이스·파일 저장소의 데이터는 대한민국(서울) 리전에 보관되나, 운영 주체가 미국 법인이므로 국외 이전으로 안내합니다.',
+    },
+    {
+        recipient: 'Anthropic PBC',
+        contact: 'privacy@anthropic.com (개인정보보호책임자: dpo@anthropic.com)',
+        address: '548 Market St, PMB 90375, San Francisco, CA 94104, USA',
+        country: '미국',
+        items: [
+            '제3조에 기재된 AI 처리 항목(증빙서류 사본, 문의 본문·첨부 이미지·작성자 이름·기관명, AI 도우미 질문)',
+        ],
+        purpose: '생성형 AI 처리(증빙서류 판독, 건의하기 답변 초안 작성, AI 도우미 답변)',
+        method: 'AI 기능 이용 시점에 HTTPS(SSL/TLS) 암호화 통신으로 수시 전송',
+        retention: '수신·생성 후 30일 이내 자동 삭제 (Anthropic 이용정책 위반 의심으로 분류된 경우 최대 2년)',
+        note: '상업용 API로 전송된 데이터는 Anthropic의 AI 모델 학습에 사용되지 않습니다. 국내대리인: 앤트로픽코리아 유한회사 (anthropic_privacy@kimchang.com)',
     },
     {
         recipient: 'Discord Inc.',
@@ -177,8 +190,9 @@ export default function PrivacyPage() {
                         <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">제3조 (AI 처리 및 데이터 보존)</h2>
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed space-y-3">
                             <p>
-                                본 서비스는 아래 세 가지 기능에 한하여 Google Gemini API(생성형 AI)를 이용하며,
-                                각 기능에서 AI로 전송되는 항목은 다음과 같습니다.
+                                본 서비스는 아래 세 가지 기능에 한하여 생성형 AI를 이용합니다.
+                                기본적으로 Anthropic의 Claude API로 처리하며, 장애 등으로 이용할 수 없을 때에 한하여
+                                같은 내용을 Google Gemini API로 처리합니다. 각 기능에서 AI로 전송되는 항목은 다음과 같습니다.
                             </p>
 
                             <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 dark:bg-amber-900/20 dark:border-amber-800">
@@ -211,7 +225,7 @@ export default function PrivacyPage() {
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-red-700 dark:text-red-400 text-xs">
                                     <li>대상자의 활동기록, 장애유형, 복용 약물 등 서비스에 저장된 개인정보는 <strong>AI로 전송되지 않습니다.</strong></li>
                                     <li>다만 건의하기·AI 도우미에 이용자가 직접 입력한 내용은 그대로 전송되므로, <strong>대상자의 실명 등 개인 식별정보 입력은 피해 주시기 바랍니다.</strong></li>
-                                    <li>본 서비스는 Gemini API를 <strong>유료 등급으로 이용하며, 전송된 데이터는 Google의 AI 모델 학습에 사용되지 않습니다.</strong></li>
+                                    <li>Claude API(상업용)와 Gemini API(유료 등급)로 전송된 데이터는 <strong>Anthropic·Google의 AI 모델 학습에 사용되지 않습니다.</strong></li>
                                     <li>AI 처리를 위한 국외 이전에 관한 사항은 제6조의3에서 안내합니다.</li>
                                 </ul>
                             </div>
@@ -412,6 +426,13 @@ export default function PrivacyPage() {
                         <h2 className="text-lg font-semibold text-surface-800 dark:text-surface-200">부칙 (개정 이력)</h2>
                         <div className="text-sm text-surface-600 dark:text-surface-400 leading-relaxed space-y-2">
                             <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-2">
+                                <p className="font-medium text-surface-700 dark:text-surface-300">2026년 12월 16일 시행</p>
+                                <ul className="list-disc list-inside space-y-1 ml-2 text-xs">
+                                    <li>제3조의 생성형 AI 처리를 Anthropic Claude API 우선, Google Gemini API 대체 방식으로 변경했습니다.</li>
+                                    <li>제6조의3(개인정보의 국외 이전)에 Anthropic PBC(미국)를 추가했습니다.</li>
+                                </ul>
+                            </div>
+                            <div className="bg-surface-50 dark:bg-surface-800 rounded-xl p-4 space-y-2">
                                 <p className="font-medium text-surface-700 dark:text-surface-300">2026년 8월 5일 시행 (2026년 7월 28일 공고)</p>
                                 <ul className="list-disc list-inside space-y-1 ml-2 text-xs">
                                     <li>제1조에 기관 신청·결제·푸시 알림·오류 진단 과정에서 수집되는 항목을 추가했습니다.</li>
@@ -426,7 +447,7 @@ export default function PrivacyPage() {
                     </section>
 
                     <div className="border-t border-surface-100 dark:border-surface-700 pt-4 text-center">
-                        <p className="text-xs text-surface-400">본 개인정보 처리방침은 2026년 8월 5일부터 시행됩니다.</p>
+                        <p className="text-xs text-surface-400">본 개인정보 처리방침은 {formatLegalVersion(PRIVACY_VERSION)}부터 시행됩니다.</p>
                     </div>
                 </div>
             </div>

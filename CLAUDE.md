@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **First, read [AGENTS_SHARED.md](AGENTS_SHARED.md)** — cross-agent shared rules (prohibitions S1–S8, tech stack, data patterns) that apply to both Antigravity and Claude Code.
 > **Then, read [.agent/agents.md](.agent/agents.md)** — the project's agent constitution (D1~D20 prohibitions and conflict-resolution priority). It is the authoritative entry point; this file is a quick orientation that links into it.
-> **Before restoring "missing" code or re-adding a library, check [.agent/rules/do-not-reintroduce.md](.agent/rules/do-not-reintroduce.md)** — things deliberately removed after real incidents (R1~R16).
+> **Before restoring "missing" code or re-adding a library, check [.agent/rules/do-not-reintroduce.md](.agent/rules/do-not-reintroduce.md)** — things deliberately removed after real incidents (R1~R20).
 
 ## Project
 
@@ -28,7 +28,7 @@ Run from repo root unless noted. Node 24 is required (`fnm use 24`).
 | `npm run audit` / `health` / `db-export` / `db-seed` | Custom `tsx scripts/*.ts` utilities |
 | `npm run sync:public` | Dry-run sync of `origin/master` to the public, history-free repo `dreamworker0/disability-after-school-program` (`-- --push` to publish). **This repo itself must never be made public** — see `OPERATIONS.md` §5.4 |
 | `cd functions && npm test` | Jest (ts-jest) for Cloud Functions; emulator tests run separately via `npm run test:emulator` |
-| `cd functions && npm run build` | Compile Functions TS → `functions/lib/` (prebuild `functions/scripts/sync-shared.mjs` copies `faqData`·`legalVersions`·`beneficiaryReferences` from `src/` into the functions tree; `npm run check:functions-shared` guards drift in pre-commit + CI) |
+| `cd functions && npm run build` | Compile Functions TS → `functions/lib/` (prebuild `functions/scripts/sync-shared.mjs` copies `faqData`·`legalVersions`·`beneficiaryReferences`·`miniMarkdown` from `src/` into the functions tree; `npm run check:functions-shared` guards drift in pre-commit + CI) |
 | `firebase deploy` / `--only functions` / `--only firestore:rules,storage` | Deploy |
 
 Single test: `npx vitest run path/to/file.test.ts` (frontend) or `cd functions && npx jest path/to/file.test.ts` (backend).

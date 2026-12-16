@@ -37,6 +37,23 @@ test.describe('기관 사용 신청 플로우', () => {
         await expect(phoneInput).toBeVisible({ timeout: 10000 });
         await phoneInput.fill('01012345678');
         await expect(phoneInput).toHaveValue('010-1234-5678');
+        // 초대 코드 알림톡이 이 번호로 가므로 휴대폰 번호를 받는 칸이어야 한다 (필수 + 안내 연결)
+        await expect(page.getByLabel(/휴대폰 번호/)).toHaveAttribute('required', '');
+        await expect(phoneInput).toHaveAccessibleDescription(/카카오톡을 쓰는 휴대폰 번호/);
+    });
+
+    test('유선 번호를 넣으면 휴대폰 번호를 달라고 안내한다', async ({ page }) => {
+        await page.goto('/apply');
+        await page.getByPlaceholder('홍길동').fill('테스트 사용자');
+        await page.getByPlaceholder('○○복지관').fill('테스트 복지관');
+        const emailInput = page.locator('input[type="email"]');
+        if (await emailInput.isEditable()) await emailInput.fill('test@example.org');
+        await page.getByPlaceholder('010-0000-0000').fill('0212345678');
+        const checkboxes = page.locator('input[type="checkbox"]');
+        await checkboxes.nth(0).check();
+        await checkboxes.nth(1).check();
+        await page.getByRole('button', { name: '신청하기' }).click();
+        await expect(page.getByText(/휴대폰 번호\(010으로 시작\)/)).toBeVisible({ timeout: 5000 });
     });
 
     test('돌아가기 버튼이 작동한다', async ({ page }) => {

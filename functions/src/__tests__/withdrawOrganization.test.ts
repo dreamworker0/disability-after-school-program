@@ -28,7 +28,7 @@ jest.mock("firebase-admin/firestore", () => ({
                 get: async () => {
                     const docs = [...store.entries()]
                         .filter(([k, d]) => k.startsWith(`${col}/`) && d[field] === value)
-                        .map(([k]) => ({ id: k.split("/")[1], ref: docRef(col, k.split("/")[1]) }));
+                        .map(([k, d]) => ({ id: k.split("/")[1], ref: docRef(col, k.split("/")[1]), data: () => d }));
                     return { docs, size: docs.length };
                 },
             }),
@@ -52,6 +52,8 @@ jest.mock("firebase-admin/firestore", () => ({
 
 const mockRevoke = jest.fn();
 jest.mock("../utils/authRevocation", () => ({ revokeManyUserAccess: (...a: unknown[]) => mockRevoke(...a) }));
+const mockAssertActive = jest.fn();
+jest.mock("../utils/callerGuard", () => ({ assertCallerActive: (...a: unknown[]) => mockAssertActive(...a) }));
 
 import fft from "firebase-functions-test";
 import { withdrawOrganization } from "../api/withdrawOrganization";
@@ -78,9 +80,32 @@ describe("withdrawOrganization", () => {
         failCommit = false;
         jest.clearAllMocks();
         mockRevoke.mockResolvedValue(undefined);
+        mockAssertActive.mockResolvedValue(undefined);
         jest.spyOn(console, "log").mockImplementation(() => undefined);
         jest.spyOn(console, "error").mockImplementation(() => undefined);
         seed();
+    });
+
+    describe("2026-12 보안 점검", () => {
+        it("비활성화된 관리자(남은 토큰)는 탈퇴시킬 수 없다 — 문서를 지우지 않는다", async () => {
+            const { HttpsError } = jest.requireActual("firebase-functions/v2/https");
+            mockAssertActive.mockRejectedValue(new HttpsError("permission-denied", "비활성화된 계정은 이 작업을 할 수 없습니다."));
+
+            await expect(call()).rejects.toMatchObject({ code: "permission-denied" });
+            expect(store.get("organizations/org-a")?.status).toBe("approved");
+            expect(store.has("users/emp-a1")).toBe(true);
+            expect(mockRevoke).not.toHaveBeenCalled();
+        });
+
+        it("같은 기관 소속 superAdmin 은 지우지도 권한을 회수하지도 않고 소속만 비운다", async () => {
+            store.set("users/sa-1", { role: "superAdmin", organizationId: "org-a" });
+
+            await call();
+
+            expect(store.get("users/sa-1")).toMatchObject({ role: "superAdmin", organizationId: null });
+            expect(mockRevoke.mock.calls[0][0]).not.toContain("sa-1");
+            expect(store.has("users/emp-a1")).toBe(false);
+        });
     });
 
     describe("권한·입력", () => {

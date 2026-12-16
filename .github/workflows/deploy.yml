@@ -99,7 +99,7 @@ jobs:
           # 백엔드(functions)용 .env 생성 (Secret Manager를 사용하는 키 제외)
           # Secret Manager 키가 .env에 함께 있으면 바인딩 충돌로 함수 배포가 400으로 실패한다
           # (2026-06-10 TOSS/GEMINI 전환 때 확인). ENV_FILE 내용과 무관하게 항상 걸러낸다.
-          echo "${{ secrets.ENV_FILE }}" | grep -vE '^(TOSS_SECRET_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN)=' > functions/.env
+          echo "${{ secrets.ENV_FILE }}" | grep -vE '^(TOSS_SECRET_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN)=' > functions/.env
           echo "HOLIDAY_API_KEY=${{ secrets.HOLIDAY_API_KEY }}" >> functions/.env
 
       - name: Validate .env

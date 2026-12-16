@@ -39,7 +39,7 @@ checkRateLimitByUid(functionName, uid, max, windowSec)
 | 함수 유형 | 권장 한도 | 이유 |
 |----------|:--------:|------|
 | 결제/주문 | 5회/분 | 결제 남용 방지 |
-| AI API 호출 | 5회/5분 | Gemini API 비용 제어 |
+| AI API 호출 | 5회/5분 | AI(Claude·Gemini) 비용 제어 |
 | 알림톡/이메일 | 3회/시간 | 스팸 방지 + 발송 비용 |
 | 기관 가입/탈퇴 | 3~5회/시간 | 반복 호출 방지 |
 | OCR/문서 분석 | 3회/분 | 무거운 연산 보호 |

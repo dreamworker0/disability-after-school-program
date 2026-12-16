@@ -2,45 +2,24 @@
  * generateFeedbackDraft — 의견 등록 시 AI 답변 초안 자동 생성
  *
  * Firestore `feedbacks` 컬렉션 onCreate 트리거.
- * Gemini API로 FAQ 매칭 + 과거 답변 사례 참고 + 답변 초안을 생성한다.
+ * FAQ 매칭 + 과거 답변 사례 참고 + 답변 초안을 생성한다.
+ * Claude Sonnet 으로 만들고, 실패하면 Gemini 로 대체한다(utils/aiClient.ts).
  */
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { getFirestore } from "firebase-admin/firestore";
-import { defineSecret } from "firebase-functions/params";
-import { GoogleGenAI } from "@google/genai";
 import { buildFaqPromptText } from "../utils/faqData";
-import { sendDiscordAlert } from "../utils/discord";
+import { escapeDiscordMarkdown, sendDiscordAlert } from "../utils/discord";
 import { getServiceUrl } from "../utils/serviceUrls";
 import { maskEmail, maskName } from "../utils/maskPii";
 import { loadFeedbackImages } from "../utils/feedbackImages";
+import { buildPastExamplesText } from "../utils/feedbackExamples";
 import { checkRateLimitByUid } from "../utils/rateLimit";
 import { getRateLimits, PUBLIC_INQUIRY_AUTHOR_UID } from "../utils/constants";
-
-const geminiApiKey = defineSecret("GEMINI_API_KEY");
+import { generateAiText } from "../utils/aiClient";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, aiKeys } from "../utils/secretParams";
 const db = getFirestore();
 
-/** 최근 답변 완료된 피드백을 조회하여 few-shot example 텍스트 생성 */
-async function buildPastExamplesText(limit = 5): Promise<string> {
-    const snap = await db
-        .collection("feedbacks")
-        .where("status", "==", "resolved")
-        .orderBy("repliedAt", "desc")
-        .limit(limit)
-        .get();
-
-    if (snap.empty) return "";
-
-    const examples = snap.docs.map((doc) => {
-        const d = doc.data();
-        const question = d.message || d.content || "";
-        const finalReply = d.reply || "";
-        return `---\n의견: "${question}"\n최종 답변: "${finalReply}"`;
-    });
-
-    return `\n[과거 답변 사례 — 이 스타일과 톤을 참고하세요]\n${examples.join("\n")}\n`;
-}
-
-/** Gemini 응답 JSON 파싱 */
+/** AI 응답 JSON 파싱 */
 function parseAiResponse(text: string): {
     faqId: string | null;
     confidence: number;
@@ -68,9 +47,10 @@ export const generateFeedbackDraft = onDocumentCreated(
     {
         document: "feedbacks/{feedbackId}",
         region: "asia-northeast3",
-        timeoutSeconds: 90,
+        // Claude 대기(최대 45초) 뒤 Gemini 대체까지 들어가도록 90초 → 120초
+        timeoutSeconds: 120,
         memory: "512MiB",
-        secrets: [geminiApiKey],
+        secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY],
     },
     async (event) => {
         const snap = event.data;
@@ -86,9 +66,9 @@ export const generateFeedbackDraft = onDocumentCreated(
 
         // --- 작성자별 상한 ---
         // feedbacks 는 로그인 사용자가 직접 만들 수 있는 문서라, 이 트리거가 사실상 공개
-        // 엔드포인트다. 상한이 없으면 addDoc 반복으로 Gemini(이미지 최대 5장) + Discord 를
+        // 엔드포인트다. 상한이 없으면 addDoc 반복으로 AI 호출(이미지 최대 3장) + Discord 를
         // 무제한 발화시킬 수 있다. 비로그인 문의는 submitPublicFeedback 이 이미 셌으므로 다시 세지
-        // 않는다. 초과·저장소 장애(failClosed)면 Gemini·Discord 만 건너뛴다 — 의견 문서 자체는
+        // 않는다. 초과·저장소 장애(failClosed)면 AI 호출·Discord 만 건너뛴다 — 의견 문서 자체는
         // 남아 superAdmin 의 건의 관리 화면에서 그대로 보인다. (주간활동 앱과 동일)
         // 본문 길이는 firestore.rules(feedbacks create — message.size() <= 2000)가 막는다.
         // 비로그인 문의는 Admin SDK 로 써서 규칙을 거치지 않으므로 submitPublicFeedback 이 같은 상한을 검사한다.
@@ -145,9 +125,10 @@ export const generateFeedbackDraft = onDocumentCreated(
             description: `새로운 사용자 의견 (피드백/문의)이 등록되었습니다.`,
             color: 16776960, // 노란색
             fields: [
-                { name: "작성자", value: finalAuthorDisplay, inline: true },
-                { name: "분류", value: category, inline: true },
-                { name: "내용", value: message, inline: false },
+                // 작성자가 쓴 글 — 마크다운 링크 위장을 막는다(utils/discord.ts). 필드 값 한도는 1024자.
+                { name: "작성자", value: escapeDiscordMarkdown(finalAuthorDisplay).slice(0, 1024), inline: true },
+                { name: "분류", value: escapeDiscordMarkdown(String(category)).slice(0, 1024), inline: true },
+                { name: "내용", value: escapeDiscordMarkdown(message).slice(0, 1024), inline: false },
             ]
         }).catch(e => console.error("Discord alert error:", e));
         // ---------------------
@@ -157,9 +138,9 @@ export const generateFeedbackDraft = onDocumentCreated(
             const faqText = buildFaqPromptText();
 
             // 2. 과거 답변 사례 조회
-            const pastExamples = await buildPastExamplesText(5);
+            const pastExamples = await buildPastExamplesText(db, 5);
 
-            // 3. Gemini 프롬프트 구성
+            // 3. 프롬프트 구성
             const prompt = `당신은 '장애청소년 방과후 교실 기록관리 시스템'의 고객 지원 담당자입니다.
 사용자의 의견에 친절하고 비전문가도 쉽게 이해할 수 있는 일상적인 언어로 답변 초안을 작성해주세요.
 
@@ -188,19 +169,20 @@ ${pastExamples}
 
 매칭되는 FAQ가 없다면 faqId를 null로 설정하세요.`;
 
-            // 4. 첨부 이미지 처리 및 Gemini API 호출
+            // 4. 첨부 이미지 처리 및 AI 호출 (Claude → 실패 시 Gemini)
             //    imageUrls 는 클라이언트가 쓴 값 — 임의 주소 fetch 대신 작성자 본인 Storage 폴더만 Admin SDK 로 읽는다
             const images = await loadFeedbackImages(data.imageUrls, data.authorUid, "generateFeedbackDraft");
-            const parts: Array<{ text?: string; inlineData?: { data: string; mimeType: string } }> = [
-                { text: prompt },
-                ...images.map((inlineData) => ({ inlineData })),
-            ];
-
-            const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-            const response = await ai.models.generateContent({
-                model: "gemini-3.1-flash-lite",
-                contents: [{ role: "user", parts }],
-            });
+            const response = await generateAiText(
+                {
+                    task: "feedbackDraft",
+                    logTag: "generateFeedbackDraft",
+                    content: [
+                        { type: "text", text: prompt },
+                        ...images.map((img) => ({ type: "media" as const, data: img.data, mimeType: img.mimeType })),
+                    ],
+                },
+                aiKeys(),
+            );
 
             const text = response.text?.trim() || "";
             const result = parseAiResponse(text);

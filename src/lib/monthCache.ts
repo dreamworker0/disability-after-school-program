@@ -217,3 +217,22 @@ export async function dropMonths(col: string, orgId: string, yearMonths: string[
     // no-op
   }
 }
+
+/**
+ * 저장된 월 엔트리를 모두 지운다 — 로그아웃 때 호출(lib/auth.ts logout).
+ * 이 저장소에는 기관의 활동 기록·계획(이용자 이름 포함)이 들어 있어, 공용 PC 에서 로그아웃 뒤에도
+ * 다음 사람이 개발자 도구로 읽을 수 있었다(2026-12 보안 점검). 연결을 닫지 않고 키를 지우는 방식이라
+ * 열린 연결 때문에 deleteDatabase 가 막히는 일이 없다.
+ */
+export async function clearAllMonths(): Promise<void> {
+  const b = getBackend();
+  if (!b) return;
+  try {
+    const keys = await b.keys();
+    for (const key of keys) {
+      await b.delete(key);
+    }
+  } catch {
+    // no-op
+  }
+}

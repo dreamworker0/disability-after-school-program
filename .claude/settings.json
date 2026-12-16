@@ -40,7 +40,7 @@
       "Bash(npx tsc*)",
       "Bash(npx eslint*)",
       "Bash(npx playwright test*)",
-      "Bash(npx firebase emulators:*)",
+      "Bash(npx firebase emulators:start*)",
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",

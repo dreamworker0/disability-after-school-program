@@ -25,11 +25,11 @@
 | 항목 | 내용 |
 |------|------|
 | **타입** | `onCall` |
-| **설명** | 비영리 증빙 서류를 Gemini API로 OCR 처리하여 기관 정보를 추출 |
+| **설명** | 비영리 증빙 서류를 AI로 OCR 처리하여 기관 정보를 추출 (Claude Opus → 실패 시 Gemini, `utils/aiClient.ts`) |
 | **필수 파라미터** | `storagePath` (string) 또는 `imageBase64` (string) 중 하나 필수. 선택: `mimeType` (string) |
 | **응답 형식** | `{ documentType, uniqueNumber, extractedName, nameMatch, address, aiVerified, documentCategory, entityType, raw }` (`utils/orgDocumentOcr.ts` 의 `OcrResult`) |
 | **권한 요구사항** | 인증된 사용자 (로그인 필수) |
-| **비고** | `memory: 512MiB`, `minInstances: 0`(상시 워밍 제거 — Cloud Run 비용 절감, 2026-07 재도입 금지), `concurrency: 5`, `enforceAppCheck: true`, secrets: `GEMINI_API_KEY`. Rate Limit: 사용자당 분당 3회. 이미지 크기 최대 5MB |
+| **비고** | `memory: 512MiB`, `minInstances: 0`(상시 워밍 제거 — Cloud Run 비용 절감, 2026-07 재도입 금지), `concurrency: 5`, `enforceAppCheck: true`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`. Rate Limit: 사용자당 분당 3회. 이미지 크기 최대 5MB |
 
 ---
 
@@ -90,11 +90,11 @@
 | 항목 | 내용 |
 |------|------|
 | **타입** | `onCall` |
-| **설명** | AI 도우미 — FAQ + 사용 설명서 기반으로 Gemini flash-lite가 사용자 질문에 답변 |
+| **설명** | AI 도우미 — FAQ + 사용 설명서 기반으로 사용자 질문에 답변 (Claude Haiku → 실패 시 Gemini flash-lite) |
 | **필수 파라미터** | `question` (string, 최대 500자) |
 | **응답 형식** | `{ answer: string }` |
 | **권한 요구사항** | 인증된 사용자 (로그인 필수) |
-| **비고** | `timeout: 30s`, `enforceAppCheck: true`, `cors: true`, secrets: `GEMINI_API_KEY`. Rate Limit: 분당 5회 |
+| **비고** | `timeout: 45s`, `enforceAppCheck: true`, `cors: true`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`. Rate Limit: 분당 5회 |
 
 ---
 
@@ -104,10 +104,10 @@
 |------|------|
 | **타입** | `onCall` |
 | **설명** | 기관 가입 신청서 및 비영리 증빙서류 업로드 + **증빙서류 사전 판별(접수 게이트)** (로그인 불요, 공개 엔드포인트) |
-| **필수 파라미터** | `orgName` (string), `applicantName` (string), `applicantEmail` (string), `applicantPhone` (string), `imageBase64` (string), `imageMimeType` (string), `agreements` (`{ terms, privacy, termsVersion, privacyVersion }`). 선택: `message` (string) |
+| **필수 파라미터** | `orgName` (string), `applicantName` (string), `applicantEmail` (string), `applicantPhone` (string, 휴대폰 번호만 — 010·011·016~019, 승인 알림톡 수신용), `imageBase64` (string), `imageMimeType` (string), `agreements` (`{ terms, privacy, termsVersion, privacyVersion }`). 선택: `message` (string) |
 | **응답 형식** | `{ success: true, orgId, uniqueNumberImageUrl }` |
 | **권한 요구사항** | **인증 불요** (공개 엔드포인트) |
-| **비고** | `memory: 512MiB`, `timeout: 120s`, `enforceAppCheck: true`, secrets: `GEMINI_API_KEY`. Rate Limit: 서류 판별 시간당 10회 + 실제 접수 시간당 3회(둘 다 이메일 기준). 파일 크기 5MB 제한. **업로드 전에 증빙서류를 OCR 로 판별**해(`utils/orgDocumentScreening.ts`) 비영리 증빙이 명백히 아니면 `failed-precondition` + `details.code`(`UNREADABLE`·`NOT_A_CERTIFICATE`·`NOT_ACCEPTED_TYPE`·`NO_IDENTIFIERS`·`FOR_PROFIT`)로 **접수를 거부**한다 — 이때 Storage 업로드·문서 생성 모두 하지 않는다. 판별이 애매하거나 OCR 이 실패하면 종전대로 접수(`pending`)되고, 판별 결과는 `aiVerifyDetail`·`screening` 에 기록돼 `autoApproveOrgApplication` 이 재사용한다(신청당 Gemini 호출 1회). **약관·개인정보 동의를 서버에서 검증**하고(`utils/legalConsent.ts`) 문서 버전과 서버 시각을 `consents` 필드에 기록한다 — 미동의는 `failed-precondition`, 구버전 문서 기준 동의도 거부(새로고침 유도) |
+| **비고** | `memory: 512MiB`, `timeout: 120s`, `enforceAppCheck: true`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`. Rate Limit: 서류 판별 시간당 10회 + 실제 접수 시간당 3회(둘 다 이메일 기준). 파일 크기 5MB 제한. **업로드 전에 증빙서류를 OCR 로 판별**해(`utils/orgDocumentScreening.ts`) 비영리 증빙이 명백히 아니면 `failed-precondition` + `details.code`(`UNREADABLE`·`NOT_A_CERTIFICATE`·`NOT_ACCEPTED_TYPE`·`NO_IDENTIFIERS`·`FOR_PROFIT`)로 **접수를 거부**한다 — 이때 Storage 업로드·문서 생성 모두 하지 않는다. 판별이 애매하거나 OCR 이 실패하면 종전대로 접수(`pending`)되고, 판별 결과는 `aiVerifyDetail`·`screening` 에 기록돼 `autoApproveOrgApplication` 이 재사용한다(신청당 AI 호출 1회). **약관·개인정보 동의를 서버에서 검증**하고(`utils/legalConsent.ts`) 문서 버전과 서버 시각을 `consents` 필드에 기록한다 — 미동의는 `failed-precondition`, 구버전 문서 기준 동의도 거부(새로고침 유도) |
 
 ---
 
@@ -134,7 +134,7 @@
 | **필수 파라미터** | (트리거 — 파라미터 없음) |
 | **응답 형식** | (반환값 없음, Firestore `feedbacks` 문서에 `aiDraft`, `aiMatchedFaqId`, `aiConfidence` 필드 업데이트) |
 | **권한 요구사항** | (트리거 — 권한 검사 없음) |
-| **비고** | `timeout: 90s`, `memory: 512MiB`, secrets: `GEMINI_API_KEY`. 실패 시 기본 초안 저장. 첨부 이미지가 있으면 멀티모달 분석 |
+| **비고** | `timeout: 120s`, `memory: 512MiB`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY` (Claude Sonnet → 실패 시 Gemini). 실패 시 기본 초안 저장. 첨부 이미지가 있으면 멀티모달 분석 |
 
 ---
 
@@ -147,7 +147,7 @@
 | **필수 파라미터** | `feedbackId` (string) |
 | **응답 형식** | `{ success: true, faqId, confidence, draft }` |
 | **권한 요구사항** | `superAdmin` 전용 |
-| **비고** | `timeout: 60s`, `enforceAppCheck: true`, secrets: `GEMINI_API_KEY`. 첨부 이미지 멀티모달 분석 포함 |
+| **비고** | `timeout: 120s`, `enforceAppCheck: true`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY` (Claude Sonnet → 실패 시 Gemini). 첨부 이미지 멀티모달 분석 포함 |
 
 ---
 
@@ -231,11 +231,11 @@
 | 항목 | 내용 |
 |------|------|
 | **타입** | `onSchedule` |
-| **스케줄** | `0 6 * * 1` — 매주 월요일 오전 6시 (KST) |
+| **스케줄** | `30 10 * * *` — 매일 오전 10시 30분 (KST) |
 | **설명** | 공공데이터 포털 공휴일 정보를 가져와 Firestore `system/holidays` 문서에 캐싱 (현재 연도 + 내년) |
 | **응답 형식** | (반환값 없음) |
 | **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
-| **비고** | `retryCount: 3`, `timeout: 60s`. params: `HOLIDAY_API_KEY`. 임시공휴일 대응을 위해 매주 갱신 |
+| **비고** | `retryCount: 3`, `timeout: 60s`. params: `HOLIDAY_API_KEY`. 임시공휴일 대응을 위해 매일 갱신. 예전 월요일 06:00 실행은 포털 새벽 무응답으로 3주 연속 실패해 낮 시간으로 옮겼다(2026-12) |
 
 ---
 
@@ -275,6 +275,17 @@
 | **응답 형식** | (반환값 없음) |
 | **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
 | **비고** | `retryCount: 1`. jpg/pdf 확장자 모두 삭제 시도. 개인정보 보호 목적 (증빙서류 자동 파기) |
+
+#### `cleanupOrphanFeedbackImages`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onSchedule` |
+| **스케줄** | `15 5 * * *` — 매일 05:15 (KST) |
+| **설명** | 어느 건의(`feedbacks`) 문서에도 붙지 않았고 올라온 지 24시간이 지난 `feedbacks/` 이미지를 Storage 에서 삭제 (2026-12 보안 점검 — 업로드만 반복하는 저장 공간 남용·파일 호스팅 방지) |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
+| **비고** | `retryCount: 0`. 한 번에 최대 500개. 만든 시각을 모르는 파일은 남긴다 |
 
 ---
 
@@ -363,11 +374,11 @@
 | 항목 | 내용 |
 |------|------|
 | **타입** | `onCall` |
-| **설명** | 슈퍼관리자가 피드백에 답변 발송 — Firestore 저장 + FCM 푸시 + 앱 내 알림 |
-| **필수 파라미터** | `feedbackId` (string), `replyText` (string) |
-| **응답 형식** | `{ success: true }` |
+| **설명** | 슈퍼관리자가 피드백에 답변 발송 — Firestore 저장 후, 로그인 사용자 건의는 FCM 푸시(마크다운 기호를 걷은 평문 80자) + 앱 내 알림(원문), 비로그인 공개 문의(`authorUid: "public-inquiry"`)는 문의 때 남긴 이메일로 답변 메일(마크다운 → 이스케이프된 HTML, 문의 본문은 싣지 않음) |
+| **필수 파라미터** | `feedbackId` (string), `replyText` (string, 마크다운) |
+| **응답 형식** | `{ success: true }` — 공개 문의는 `{ success: true, emailSent: boolean }` |
 | **권한 요구사항** | `superAdmin` 전용 |
-| **비고** | `timeout: 30s`, `enforceAppCheck: true`. 이미 답변 완료(resolved)된 의견은 중복 발송 차단 |
+| **비고** | `timeout: 30s`, `enforceAppCheck: true`, `secrets: [GMAIL_APP_PASSWORD]`. 이미 답변 완료(resolved)된 의견은 중복 발송 차단. 메일 실패는 던지지 않고 `emailSent: false` 로 알린다(운영자 화면이 직접 연락 안내) |
 
 ---
 
@@ -390,7 +401,8 @@
 
 | Secret 이름 | 사용 함수 |
 |-------------|----------|
-| `GEMINI_API_KEY` | `ocrDocument`, `submitOrgApplication`, `autoApproveOrgApplication`, `askAI`, `generateFeedbackDraft`, `regenerateFeedbackDraft` |
+| `ANTHROPIC_API_KEY` | `ocrDocument`, `submitOrgApplication`, `autoApproveOrgApplication`, `askAI`, `generateFeedbackDraft`, `regenerateFeedbackDraft` (생성형 AI 주 공급자) |
+| `GEMINI_API_KEY` | 위와 같은 6개 함수 (Claude 실패 시 대체) |
 | `TOSS_SECRET_KEY` | `confirmPayment` |
 | `ALIMTALK_PROXY_TOKEN` | `sendManualApprovalAlimtalk`, `autoApproveOrgApplication` |
 | `GMAIL_APP_PASSWORD` | `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `notifyNewApplication` |
@@ -406,4 +418,4 @@
 | **superAdmin 전용** | `restoreUser`, `regenerateFeedbackDraft`, `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `sendFeedbackReply`, `refreshDashboardStats` |
 | **기관 소속 사용자** | `sendAdminNotice` |
 | **트리거 (권한 없음)** | `setCustomClaims`, `trackFirstEmployee`, `notifyRoleChange`, `generateFeedbackDraft`, `notifyNewApplication` |
-| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `computeDashboardStats`, `anonymizeDeletedAuthUsers` |
+| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `cleanupOrphanFeedbackImages`, `computeDashboardStats`, `anonymizeDeletedAuthUsers` |

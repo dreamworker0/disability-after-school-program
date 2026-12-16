@@ -1,13 +1,18 @@
 /**
- * syncHolidays — 매주 월요일 오전 6시에 공공데이터 포털 공휴일 정보를 가져와 Firestore에 캐싱
+ * syncHolidays — 매일 오전 10시 30분에 공공데이터 포털 공휴일 정보를 가져와 Firestore에 캐싱
  *
- * 임시공휴일(대통령 선거일 등)이 수시로 지정될 수 있으므로 매주 갱신한다.
+ * 임시공휴일(대통령 선거일 등)이 수시로 지정될 수 있으므로 자주 갱신한다.
+ *
+ * 왜 매일 낮인가: 예전에는 매주 월요일 06:00 에 돌았는데, 2026-11-29 부터 3주 연속
+ * 그 시각에만 포털이 응답하지 않았다(같은 날 07:45 수동 실행과 로컬 호출은 0.2초 만에 정상).
+ * 포털의 새벽 시간대가 불안정하다고 보고 업무 시간으로 옮겼고, 한 번 실패해도 다음 날
+ * 바로 다시 시도하도록 매일 돈다(하루 API 2회 — 포털 일일 한도에 비하면 무시할 수준).
  * 클라이언트는 Firestore 캐시(`system/holidays`)만 읽고, 공공 API를 직접 호출하지 않는다.
  *
  * 알림 정책 (Sentry/Discord 노이즈 방지):
  * - 포털이 일시적으로 실패해도 해당 연도 캐시가 남아 있고 최근에 갱신됐다면 WARNING.
- *   클라이언트는 캐시로 정상 동작하고, 다음 주 실행에서 자동 복구된다.
- * - 캐시가 아예 없거나 2주 넘게 갱신되지 않았다면(=연속 실패) ERROR — 운영자 조치 필요.
+ *   클라이언트는 캐시로 정상 동작하고, 다음 날 실행에서 자동 복구된다.
+ * - 캐시가 아예 없거나 3일 넘게 갱신되지 않았다면(=매일 실행이 연속 실패) ERROR — 운영자 조치 필요.
  * - 내년 데이터는 관보 고시 전이면 포털에 없는 것이 정상이므로 INFO.
  *
  * 시간 예산: 포털이 응답하지 않으면 연도별 재시도가 함수 timeoutSeconds 를 넘겨
@@ -23,8 +28,8 @@ import { log } from "../utils/helpers";
 
 const HOLIDAY_API_KEY = defineString("HOLIDAY_API_KEY");
 
-/** 이 기간 넘게 갱신되지 않은 캐시는 "낡음"으로 보고 실패를 ERROR 로 올린다 (주간 실행 기준 2회 연속 실패) */
-const STALE_CACHE_MS = 14 * 24 * 60 * 60 * 1000;
+/** 이 기간 넘게 갱신되지 않은 캐시는 "낡음"으로 보고 실패를 ERROR 로 올린다 (매일 실행 기준 3회 연속 실패) */
+const STALE_CACHE_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * 공휴일 조회 전체에 허용하는 시간. 함수 timeoutSeconds(60s) 에서 Firestore
@@ -97,7 +102,7 @@ export function readCacheState(
 /**
  * 조회 실패 시 알림 수준을 결정한다.
  * 캐시가 남아 있고 최근에 갱신됐다면 서비스 영향이 없으므로 WARNING(Sentry/Discord 억제),
- * 캐시가 없거나 낡았다면 운영자 조치가 필요하므로 ERROR.
+ * 캐시가 없거나 낡았다면(3일 넘게 갱신 안 됨) 운영자 조치가 필요하므로 ERROR.
  */
 export function failureSeverity(cache: CacheState): "WARNING" | "ERROR" {
     return cache.count > 0 && cache.fresh ? "WARNING" : "ERROR";
@@ -105,7 +110,7 @@ export function failureSeverity(cache: CacheState): "WARNING" | "ERROR" {
 
 export const syncHolidaysScheduled = onSchedule(
     {
-        schedule: "0 6 * * 1",   // 매주 월요일 오전 6시
+        schedule: "30 10 * * *", // 매일 10:30 KST — 포털이 새벽(월 06:00)에 연속 무응답이었다 (파일 머리 주석)
         timeZone: "Asia/Seoul",
         // 핸들러가 예외를 삼키고 정상 종료하므로 이 재시도는 사실상 동작하지 않는다
         // (스케줄 함수는 로그만 남기고 throw 하지 않는다 — .agent/rules/cloud-functions.md §4).
@@ -189,7 +194,7 @@ export const syncHolidaysScheduled = onSchedule(
                 } catch (fetchErr: unknown) {
                     const error = fetchErr as Error & { code?: string };
                     // 캐시가 살아 있으면 서비스 영향이 없다 → WARNING (Sentry/Discord 알림 억제).
-                    // 캐시가 없거나 2주 이상 낡았으면 실제 장애 → ERROR.
+                    // 캐시가 없거나 3일 넘게 낡았으면 실제 장애 → ERROR.
                     log(failureSeverity(cache), "syncHolidays", `${year}년 공휴일 API 호출 실패`, {
                         error: error.message,
                         portalCode: error.code ?? "없음",

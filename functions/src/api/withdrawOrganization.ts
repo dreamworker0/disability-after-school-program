@@ -13,6 +13,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { revokeManyUserAccess } from "../utils/authRevocation";
+import { assertCallerActive } from "../utils/callerGuard";
 
 export const withdrawOrganization = onCall(
     {
@@ -49,6 +50,9 @@ export const withdrawOrganization = onCall(
                     "기관 관리자만 기관을 탈퇴할 수 있습니다."
                 );
             }
+            // 비활성화된 관리자의 남은 ID 토큰(최대 1시간)으로는 못 한다 — utils/callerGuard.ts.
+            // 해고 직후의 관리자가 기관을 탈퇴시켜 전 직원 문서를 지우는 경로였다(2026-12 보안 점검).
+            await assertCallerActive(request.auth, callerData);
 
             // 4. 기관 존재/상태 확인
             const orgRef = db.collection("organizations").doc(orgId);
@@ -70,11 +74,20 @@ export const withdrawOrganization = onCall(
                 .where("organizationId", "==", orgId)
                 .get();
 
-            const memberUids = usersSnap.docs.map((userDoc) => userDoc.id);
+            // 플랫폼 superAdmin 이 이 기관 소속일 수 있다(addSuperAdmin 은 기존 계정을 그 자리에서 승격).
+            // 기관 admin 의 탈퇴가 superAdmin 문서를 지우고 claims·토큰을 회수하면 플랫폼 운영 권한이
+            // 사라진다 — disableUser·firestore.rules 가 막는 경우를 이 경로만 빠뜨렸다(2026-12 보안 점검).
+            // superAdmin 은 지우지도 회수하지도 않고 소속만 비운다(setCustomClaims 가 orgId 를 null 로 맞춘다).
+            const superAdminDocs = usersSnap.docs.filter((userDoc) => userDoc.data()?.role === "superAdmin");
+            const memberDocs = usersSnap.docs.filter((userDoc) => userDoc.data()?.role !== "superAdmin");
+            const memberUids = memberDocs.map((userDoc) => userDoc.id);
 
             const batch = db.batch();
-            usersSnap.docs.forEach((userDoc) => {
+            memberDocs.forEach((userDoc) => {
                 batch.delete(userDoc.ref);
+            });
+            superAdminDocs.forEach((userDoc) => {
+                batch.update(userDoc.ref, { organizationId: null, updatedAt: FieldValue.serverTimestamp() });
             });
             batch.update(orgRef, {
                 status: "withdrawn",

@@ -38,7 +38,7 @@ function weeklySlots(cron: string): number[] {
 const OTHER_SCHEDULES: Record<string, string> = {
     backupFirestore: "0 3 * * 0", // 매주 일요일 03:00
     autoPurgeOrgs: "0 4 * * 0", // 매주 일요일 04:00
-    syncHolidaysScheduled: "0 6 * * 1", // 매주 월요일 06:00
+    syncHolidaysScheduled: "30 10 * * *", // 매일 10:30
 };
 
 const CASES: Array<[string, unknown, string]> = [

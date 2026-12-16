@@ -13,6 +13,7 @@
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
+import { assertCallerActive } from "../utils/callerGuard";
 
 export const reactivateUser = onCall(
     {
@@ -25,7 +26,8 @@ export const reactivateUser = onCall(
         }
 
         const { uid } = request.data;
-        if (!uid) {
+        // 문서 경로에 그대로 쓰이므로 형식을 먼저 확인한다(빈 값·슬래시·과도한 길이 차단)
+        if (typeof uid !== "string" || !uid || uid.length > 128 || uid.includes("/")) {
             throw new HttpsError("invalid-argument", "재활성화할 사용자 UID가 필요합니다.");
         }
         if (uid === request.auth.uid) {
@@ -42,6 +44,10 @@ export const reactivateUser = onCall(
             if (callerRole !== "admin" && callerRole !== "superAdmin") {
                 throw new HttpsError("permission-denied", "관리자만 직원을 재활성화할 수 있습니다.");
             }
+            // 비활성화된 관리자의 남은 ID 토큰(최대 1시간)으로는 못 한다 — utils/callerGuard.ts.
+            // 막지 않으면 해고된 관리자가 함께 비활성화된 동료를 되살리고, 그 동료가 다시 자신을
+            // 되살리는 식으로 회수를 무를 수 있었다(2026-12 보안 점검).
+            await assertCallerActive(request.auth, callerDoc.data());
 
             // 2. 대상 존재 확인 + 교차 기관 차단
             const targetDoc = await db.collection("users").doc(uid).get();

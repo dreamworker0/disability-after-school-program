@@ -51,7 +51,7 @@ export function feedbackImagePath(url: unknown, authorUid: string, bucketName: s
     return path;
 }
 
-/** 허용된 첨부 이미지만 최대 MAX_FEEDBACK_IMAGES 장 읽어 Gemini inlineData 형태로 돌려준다. */
+/** 허용된 첨부 이미지만 최대 MAX_FEEDBACK_IMAGES 장 읽어 { base64, mimeType } 로 돌려준다(aiClient 가 공급자별 형식으로 바꾼다). */
 export async function loadFeedbackImages(
     imageUrls: unknown,
     authorUid: string,

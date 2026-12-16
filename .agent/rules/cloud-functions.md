@@ -12,7 +12,7 @@ description: Cloud Functions 코딩 컨벤션. functions/ 디렉터리의 코드
 
 ## 1. 기술 스택
 
-- **런타임**: Node.js 24 (`engines.node: "22"`)
+- **런타임**: Node.js 24 (`engines.node: "24"`)
 - **모듈 시스템**: TypeScript ESM (`import` / `export`)
 - **Firebase**: `firebase-admin` v13, `firebase-functions` v7 (2nd gen)
 - **주요 라이브러리**: `@google/genai`, `@sentry/node`, `nodemailer`, `uuid`
@@ -121,7 +121,7 @@ NEW_ORG_ALERT_EMAIL=...
 const apiKey = process.env.HOLIDAY_API_KEY;
 ```
 
-> ⚠️ Secret Manager(defineSecret)로 이전된 키(`GEMINI_API_KEY`, `TOSS_SECRET_KEY`, `GMAIL_APP_PASSWORD`, `ALIMTALK_PROXY_TOKEN` — 공용 정의는 `functions/src/utils/secretParams.ts`)는 `.env`에 두면
+> ⚠️ Secret Manager(defineSecret)로 이전된 키(`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `TOSS_SECRET_KEY`, `GMAIL_APP_PASSWORD`, `ALIMTALK_PROXY_TOKEN` — 공용 정의는 `functions/src/utils/secretParams.ts`)는 `.env`에 두면
 > 배포 시 "Secret environment variable overlaps non secret environment variable" 에러가 난다.
 > 시크릿은 `firebase functions:secrets:set <키>`로 등록하고, 사용하는 함수의 옵션 `secrets: [...]`에 선언해야 마운트된다.
 > 에뮬레이터용 값은 `functions/.secret.local`에 둔다. 상세: [secure-coding-guidelines.md](secure-coding-guidelines.md) §2.

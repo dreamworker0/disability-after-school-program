@@ -81,7 +81,8 @@ firebase functions:log --only ocrDocument
 
 | 에러 | 원인 | 조치 |
 |------|------|------|
-| `Gemini API quota exceeded` | AI API 일일 한도 초과 (ocrDocument·askAI 등) | Google Cloud Console → API 할당량 확인/증가 |
+| `Claude(...) 사용 불가 → Gemini 로 대체` | Claude 호출 실패(장애·한도·키 오류). 기능은 Gemini 로 계속 동작 | 계속 반복되면 Anthropic Console → 사용량·결제 한도·키 상태 확인. `console.error` 로 찍히면 키/권한 문제 |
+| `Gemini API quota exceeded` | Claude 실패 후 대체 경로까지 한도 초과 (ocrDocument·askAI 등) | Google Cloud Console → API 할당량 확인/증가 |
 | `messaging/registration-token-not-registered` | FCM 토큰 만료 | 자동 삭제됨 (조치 불필요, `functions/src/utils/sendNotification.ts`) |
 | `GMAIL_USER 또는 GMAIL_APP_PASSWORD 환경변수가 설정되지 않았습니다` | `functions/.env`의 `GMAIL_USER` 누락 또는 호출 함수의 `secrets: [GMAIL_APP_PASSWORD]` 미선언 | `functions/src/utils/secretParams.ts` 주석 참고 → 수정 후 `firebase deploy --only functions` |
 
@@ -89,7 +90,7 @@ firebase functions:log --only ocrDocument
 
 | API | 영향 | 대응 |
 |-----|------|------|
-| 공휴일 API (공공데이터 포털) | 신규/임시 공휴일 미반영 — 클라이언트는 Firestore 캐시(`system/holidays`)만 읽으므로 기존 데이터는 유지 | `syncHolidaysScheduled`(매주 월 06:00 KST) 재시도를 기다리거나 `system/holidays` 문서에 수동 입력 |
+| 공휴일 API (공공데이터 포털) | 신규/임시 공휴일 미반영 — 클라이언트는 Firestore 캐시(`system/holidays`)만 읽으므로 기존 데이터는 유지 | `syncHolidaysScheduled`(매일 10:30 KST) 재시도를 기다리거나(급하면 `gcloud scheduler jobs run firebase-schedule-syncHolidaysScheduled-asia-northeast3 --location asia-northeast3` 로 즉시 실행) `system/holidays` 문서에 수동 입력 |
 
 **공휴일 동기화(`syncHolidaysScheduled`) 진단**
 
@@ -103,7 +104,7 @@ firebase functions:log --only ocrDocument
 | 없음 + `JSON 이 아닌 응답` | 포털 점검/게이트웨이 오류 | 다음 주 실행 대기 (캐시로 서비스는 정상 동작) |
 | — (`N년 공휴일 조회 건너뜀 (시간 예산 초과)`) | 앞선 연도 조회가 시간 예산(40초)을 소진 = 포털 무응답 | 포털 상태 확인. 함수는 강제 종료 없이 정상 종료하므로 성공한 연도의 캐시는 갱신된다 |
 
-알림 수준은 캐시 상태로 결정된다 — 해당 연도 캐시가 있고 `syncMeta.<연도>`가 14일 안쪽이면 WARNING(Sentry/Discord 알림 없음), 캐시가 없거나 2주 넘게 갱신되지 않았으면(연속 실패) ERROR. 즉 **Sentry에 올라온 공휴일 ERROR는 실제로 캐시가 비었거나 낡은 상태**이므로 위 표대로 조치가 필요하다.
+알림 수준은 캐시 상태로 결정된다 — 해당 연도 캐시가 있고 `syncMeta.<연도>`가 3일 안쪽이면 WARNING(Sentry/Discord 알림 없음), 캐시가 없거나 3일 넘게 갱신되지 않았으면(매일 실행 연속 실패) ERROR. 즉 **Sentry에 올라온 공휴일 ERROR는 실제로 캐시가 비었거나 낡은 상태**이므로 위 표대로 조치가 필요하다.
 
 ### 3.3 서비스 전체 장애 시
 
@@ -125,7 +126,7 @@ firebase functions:log --only ocrDocument
 | `autoPurgeOrgs` | 매주 일요일 04:00 | soft delete/탈퇴 30일 경과 기관 + 소속 users 영구 삭제 |
 | `cleanupRateLimits` | 매일 04:30 | 만료된 `_rateLimits` 문서 정리 |
 | `cleanupCertificateImages` | 매일 04:45 | 심사 끝난 지 30일 경과 기관의 고유번호증 사본 Storage 삭제 (일요일 purge 04:00 과 겹치지 않게 04:45) |
-| `syncHolidaysScheduled` | 매주 월요일 06:00 | 공공데이터 공휴일 → `system/holidays` 캐싱 |
+| `syncHolidaysScheduled` | 매일 10:30 | 공공데이터 공휴일 → `system/holidays` 캐싱 |
 | `reconcileRevokedAccess` | 매일 03:20 | 퇴사·비활성(`resigned`·`disabled`) 사용자의 claims 회수·refresh token 폐기·Auth 계정 잠금을 대조해 어긋난 것을 바로잡는다 (트리거·`disableUser` 실패 대비 안전망) |
 | `auditOrphanReferences` | 매주 화요일 05:00 | 승인 기관의 고아 참조 탐지 → Discord 알림 (쓰기 없음) |
 | `computeDashboardStats` | 6시간 간격 | 슈퍼관리자 대시보드 통계 사전 집계 (빈도 상향 금지 — [do-not-reintroduce R8](.agent/rules/do-not-reintroduce.md)) |
@@ -155,7 +156,7 @@ firebase functions:log --only ocrDocument
 
 | 키 | 위치 | 갱신 방법 |
 |----|------|----------|
-| `GEMINI_API_KEY` `TOSS_SECRET_KEY` `GMAIL_APP_PASSWORD` `ALIMTALK_PROXY_TOKEN` | Secret Manager | `firebase functions:secrets:set <키>` → `firebase deploy --only functions` (**`functions/.env`에 같은 키가 남아 있으면 배포가 400으로 실패**) |
+| `ANTHROPIC_API_KEY` `GEMINI_API_KEY` `TOSS_SECRET_KEY` `GMAIL_APP_PASSWORD` `ALIMTALK_PROXY_TOKEN` | Secret Manager | `firebase functions:secrets:set <키>` → `firebase deploy --only functions` (**`functions/.env`에 같은 키가 남아 있으면 배포가 400으로 실패**) |
 | `GMAIL_USER` `ALIMTALK_PROXY_URL` `NEW_ORG_ALERT_EMAIL` `HOLIDAY_API_KEY` `DISCORD_WEBHOOK_URL` `SENTRY_DSN_FUNCTIONS` | `functions/.env` | 값 수정 → `firebase deploy --only functions` |
 | `VITE_SENTRY_DSN` 등 `VITE_*` | 루트 `.env` (CI는 `ENV_FILE` 시크릿) | 값 수정 → 빌드+배포 |
 

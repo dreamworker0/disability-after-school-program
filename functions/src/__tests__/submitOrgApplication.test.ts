@@ -52,7 +52,11 @@ jest.mock("../utils/orgDocumentScreening", () => ({
     screenOrgDocument: (...a: unknown[]) => mockScreen(...a),
     shouldBlockApplication: (...a: unknown[]) => mockShouldBlock(...a),
 }));
-jest.mock("../utils/secretParams", () => ({ GEMINI_API_KEY: { value: () => "gemini-key" } }));
+jest.mock("../utils/secretParams", () => ({
+    ANTHROPIC_API_KEY: { value: () => "anthropic-key" },
+    GEMINI_API_KEY: { value: () => "gemini-key" },
+    aiKeys: () => ({ anthropic: "anthropic-key", gemini: "gemini-key" }),
+}));
 const mockLog = jest.fn();
 // wrapHandler 는 실제 동작(클라이언트 오류 그대로 전달)을 유지하고, log 만 관찰한다
 jest.mock("../utils/helpers", () => {
@@ -110,6 +114,44 @@ describe("submitOrgApplication", () => {
             await expect(call(payload({ [field]: "" }))).rejects.toMatchObject({ code: "invalid-argument" });
             expect(mockRateLimit).not.toHaveBeenCalled();
         });
+
+        it.each(["02-123-4567", "031-1234-5678", "1588-1234", "010-123-456", "abc"])(
+            "휴대폰 번호가 아니면(%s) 레이트리밋·OCR 전에 거부한다 (승인 알림톡을 받을 수 없음)",
+            async (phone) => {
+                await expect(call(payload({ applicantPhone: phone }))).rejects.toMatchObject({
+                    code: "invalid-argument", message: expect.stringContaining("휴대폰 번호"),
+                });
+                expect(mockRateLimit).not.toHaveBeenCalled();
+                expect(mockAnalyze).not.toHaveBeenCalled();
+            },
+        );
+
+        it.each(["01012345678", "010-1234-5678", "011-123-4567", " 019 1234 5678 "])(
+            "휴대폰 번호(%s)는 형식과 상관없이 통과한다",
+            async (phone) => {
+                await expect(call(payload({ applicantPhone: phone }))).resolves.toBeDefined();
+            },
+        );
+
+        it.each([
+            ["orgName", "행복복지관 https://evil.example"],
+            ["orgName", "확인 www.evil.kr"],
+            ["applicantName", "홍길동 bit.ly/abc"],
+            ["applicantName", "evil.com 담당자"],
+        ])("%s 에 인터넷 주소(%s)가 있으면 레이트리밋·OCR 전에 거부한다 (공식 알림톡 낚시 방지)", async (field, value) => {
+            await expect(call(payload({ [field]: value }))).rejects.toMatchObject({
+                code: "invalid-argument", message: expect.stringContaining("인터넷 주소"),
+            });
+            expect(mockRateLimit).not.toHaveBeenCalled();
+            expect(mockAnalyze).not.toHaveBeenCalled();
+        });
+
+        it.each(["(사)한국장애인부모회 서울지부", "사회복지법인 행복재단 행복복지관", "A.C.E 발달센터"])(
+            "평범한 기관명(%s)은 통과한다",
+            async (orgName) => {
+                await expect(call(payload({ orgName }))).resolves.toBeDefined();
+            },
+        );
 
         it.each(["imageBase64", "imageMimeType"])("증빙 %s 가 없으면 거부", async (field) => {
             await expect(call(payload({ [field]: "" }))).rejects.toMatchObject({
@@ -239,7 +281,7 @@ describe("submitOrgApplication", () => {
 
         it("data: URI 접두어를 떼고 trim 한 기관명으로 판별한다", async () => {
             await call(payload({ imageBase64: `data:image/jpeg;base64,${IMAGE_B64}` }));
-            expect(mockAnalyze).toHaveBeenCalledWith(IMAGE_B64, "image/jpeg", "행복장애인복지관", "gemini-key");
+            expect(mockAnalyze).toHaveBeenCalledWith(IMAGE_B64, "image/jpeg", "행복장애인복지관", { anthropic: "anthropic-key", gemini: "gemini-key" });
             expect(mockScreen).toHaveBeenCalledWith(ocr, "행복장애인복지관");
         });
 

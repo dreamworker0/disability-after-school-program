@@ -136,7 +136,7 @@ grep -rn "process.env\|import.meta.env" src/ | grep -iv "VITE_"
 # PII 평문 로깅 (전화번호·이메일·이름) — 마스킹 확인
 grep -rn "console.log\|logger.info" functions/src/ | grep -iE "phone|email|name|tel"
 ```
-- 비밀키는 **Secret Manager**(`defineSecret`)로만. 토스 시크릿·알림톡 토큰·Gemini 키가 클라이언트로 새지 않는지.
+- 비밀키는 **Secret Manager**(`defineSecret`)로만. 토스 시크릿·알림톡 토큰·Claude/Gemini 키가 클라이언트로 새지 않는지.
 - **CRITICAL**: git 이력의 활성 시크릿 / 클라이언트 노출 시크릿.
 - **MEDIUM**: Cloud Logging 에 PII 평문(프로젝트 Viewer도 열람). 전화번호는 `maskPhone` 패턴 사용 여부.
 
@@ -173,7 +173,7 @@ grep -rn "askAI\|ocrDocument\|gemini\|generateContent\|dangerouslySetInnerHTML" 
 - 사용자 입력이 **시스템 프롬프트/툴 스키마**에 직접 합쳐지는 프롬프트 인젝션 경로.
 - LLM 응답을 `dangerouslySetInnerHTML`/`eval`로 처리하는지(출력 비살균).
 - AI 호출 **비용 증폭(cost-DoS)** — App Check + 레이트리밋 + 기관 쿼터 유무.
-- Gemini/AI 키 하드코딩(`sk-`, 직접 대입) 여부.
+- Claude/Gemini AI 키 하드코딩(`sk-ant-`, `AIza`, 직접 대입) 여부.
 
 ---
 

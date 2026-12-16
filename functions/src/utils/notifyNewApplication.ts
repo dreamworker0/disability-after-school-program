@@ -3,7 +3,7 @@
  */
 import { onDocumentWritten } from "firebase-functions/v2/firestore";
 import * as nodemailer from "nodemailer";
-import { sendDiscordAlert } from "./discord";
+import { escapeDiscordMarkdown, sendDiscordAlert } from "./discord";
 import { ALIMTALK_PROXY_TOKEN, GMAIL_APP_PASSWORD } from "./secretParams";
 import { getServiceUrl } from "./serviceUrls";
 import { maskEmail, maskName, maskPhone } from "./maskPii";
@@ -44,6 +44,9 @@ export const notifyNewApplication = onDocumentWritten(
         const maskedApplicantName = after.applicantName ? maskName(after.applicantName as string) : "이름 없음";
         const maskedOrgEmail = after.applicantEmail ? maskEmail(after.applicantEmail as string) : "이메일 없음";
         const maskedOrgPhone = after.applicantPhone ? maskPhone(after.applicantPhone as string) : "전화번호 없음";
+        // Discord 용 — 신청자·기관 admin 이 쓴 글이라 마크다운 링크 위장을 막는다(utils/discord.ts)
+        const discordOrgName = escapeDiscordMarkdown(orgName);
+        const discordApplicantName = escapeDiscordMarkdown(maskedApplicantName);
         const applicationsUrl = `${getServiceUrl()}/super-admin/applications`;
 
         const isNewApplication = (!before && after.status === "pending") || (before?.status !== "pending" && after.status === "pending");
@@ -70,7 +73,7 @@ export const notifyNewApplication = onDocumentWritten(
             // 디스코드 알림
             await sendDiscordAlert({
                 title: `🏢 🆕 새 기관 신청 접수 (방과후교실)`,
-                description: `**${orgName}** (신청자: ${maskedApplicantName}) 기관이 **${SERVICE_LABEL}** 사용 신청을 했습니다.\n` +
+                description: `**${discordOrgName}** (신청자: ${discordApplicantName}) 기관이 **${SERVICE_LABEL}** 사용 신청을 했습니다.\n` +
                     `전체 신청 내용 확인 및 승인: ${applicationsUrl}`,
                 color: 3447003, // 파란색 계열
                 fields: [
@@ -161,10 +164,10 @@ export const notifyNewApplication = onDocumentWritten(
 
             await sendDiscordAlert({
                 title: `⛔ 🏢 기관 신청 보류(거절) (방과후교실)`,
-                description: `**${orgName}** 기관의 ${SERVICE_LABEL} 가입 신청이 보류되었습니다.\n\n**사유**: ${reason}`,
+                description: `**${discordOrgName}** 기관의 ${SERVICE_LABEL} 가입 신청이 보류되었습니다.\n\n**사유**: ${escapeDiscordMarkdown(String(reason))}`,
                 color: 15158332, // 빨간색 계열
                 fields: [
-                    { name: "신청자", value: maskedApplicantName, inline: true }
+                    { name: "신청자", value: discordApplicantName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
 
@@ -202,10 +205,10 @@ export const notifyNewApplication = onDocumentWritten(
         else if (isApproved) {
             await sendDiscordAlert({
                 title: `🎉 🏢 기관 가입 승인 완료 (방과후교실)`,
-                description: `**${orgName}** 기관이 ${SERVICE_LABEL} 계정을 성공적으로 발급받았습니다.`,
+                description: `**${discordOrgName}** 기관이 ${SERVICE_LABEL} 계정을 성공적으로 발급받았습니다.`,
                 color: 5763719, // 녹색 계열 (Success)
                 fields: [
-                    { name: "신청자", value: maskedApplicantName, inline: true }
+                    { name: "신청자", value: discordApplicantName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }
@@ -217,11 +220,11 @@ export const notifyNewApplication = onDocumentWritten(
             const reasonDetail = (after.withdrawalReasonDetail as string) || "";
             await sendDiscordAlert({
                 title: `👋 🏢 기관 자진 탈퇴 (방과후교실)`,
-                description: `**${orgName}** 기관이 ${SERVICE_LABEL}을 자진 탈퇴했습니다.\n\n**사유**: ${reasonLabel}` +
-                    (reasonDetail ? `\n**상세**: ${reasonDetail}` : ""),
+                description: `**${discordOrgName}** 기관이 ${SERVICE_LABEL}을 자진 탈퇴했습니다.\n\n**사유**: ${escapeDiscordMarkdown(reasonLabel)}` +
+                    (reasonDetail ? `\n**상세**: ${escapeDiscordMarkdown(reasonDetail)}` : ""),
                 color: 15105570, // 주황색 계열
                 fields: [
-                    { name: "탈퇴 기관", value: orgName, inline: true }
+                    { name: "탈퇴 기관", value: discordOrgName, inline: true }
                 ]
             }).catch(e => console.error("Discord alert error:", e));
         }

@@ -17,7 +17,7 @@ export const DEFAULT_RATE_LIMITS = {
 
     ocrDocument: { max: 3, windowSec: 60 },          // uid당 분당 3회
 
-    // 기관 신청 서류 사전 판별(Gemini 호출) — 로그인 없는 공개 엔드포인트라 비용 남용 방어선.
+    // 기관 신청 서류 사전 판별(AI 호출) — 로그인 없는 공개 엔드포인트라 비용 남용 방어선.
     // 접수 자체는 이메일당 시간당 3회로 따로 제한하지만, 서류가 반려된 시도도 이 한도를 쓰므로
     // 잘못 올린 신청자가 곧바로 잠기지 않도록 접수 한도보다 넉넉하게 잡는다.
     submitOrgApplicationScreen: { max: 10, windowSec: 3600 }, // 이메일당 시간당 10회
@@ -26,7 +26,7 @@ export const DEFAULT_RATE_LIMITS = {
     // 전역은 분산 남용의 최종 방어선 — 정상 신청량(하루 몇 건)보다 훨씬 넉넉하게.
     submitOrgApplicationIp: { max: 10, windowSec: 3600 },       // IP당 시간당 10회
     submitOrgApplicationGlobal: { max: 200, windowSec: 86400 }, // 전역 일 200회
-    // 비로그인 공개 문의 — 저장 후 generateFeedbackDraft 트리거가 Gemini 초안 + Discord 를 발화한다.
+    // 비로그인 공개 문의 — 저장 후 generateFeedbackDraft 트리거가 AI 초안 + Discord 를 발화한다.
     // 기관 신청과 같은 이유로 이메일(공격자가 정하는 값) → IP → 전역 세 겹으로 센다.
     submitPublicFeedback: { max: 5, windowSec: 3600 },          // 이메일당 시간당 5회
     submitPublicFeedbackIp: { max: 10, windowSec: 3600 },       // IP당 시간당 10회
@@ -35,9 +35,9 @@ export const DEFAULT_RATE_LIMITS = {
     regenerateInviteCode: { max: 5, windowSec: 3600 },  // uid당 시간당 5회 (서버 전용 재발급 — 주간활동과 동일)
     sendApprovalEmail: { max: 10, windowSec: 3600 },  // uid당 시간당 10회
 
-    // AI(Gemini) — 토큰이 곧 비용이다. (주간활동 앱과 같은 값)
+    // AI(Claude 우선, 실패 시 Gemini) — 토큰이 곧 비용이다. (주간활동 앱과 같은 값)
     // feedbackDraft 는 콜러블이 아니라 **클라이언트가 쓸 수 있는 문서(feedbacks)의 생성 트리거**라 호출부
-    // 상한이 없었다 — 로그인만 하면 addDoc 반복으로 Gemini(이미지 최대 5장) + Discord 를 무제한 발화시킬 수
+    // 상한이 없었다 — 로그인만 하면 addDoc 반복으로 AI 호출(이미지 최대 3장) + Discord 를 무제한 발화시킬 수
     // 있었다. 트리거 안에서 작성자 uid 로 센다. 정상 건의는 하루 몇 건 수준이다.
     feedbackDraft: { max: 5, windowSec: 3600 },              // 작성자 uid당 시간당 5회
     regenerateFeedbackDraft: { max: 20, windowSec: 3600 },   // uid당 시간당 20회 (superAdmin 전용)

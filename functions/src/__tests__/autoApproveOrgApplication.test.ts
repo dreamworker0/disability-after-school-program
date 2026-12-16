@@ -77,16 +77,15 @@ jest.mock("../utils/orgDocumentOcr", () => ({
     // 경로 검증은 실제 구현을 쓴다 — 보안 경계라 목으로 대체하면 테스트가 의미를 잃는다.
     parseOrgStoragePath: jest.requireActual("../utils/orgDocumentOcr").parseOrgStoragePath,
 }));
-const mockIsNonProfit = jest.fn();
-jest.mock("../utils/orgDocumentScreening", () => ({
-    isNonProfitDocument: (...a: unknown[]) => mockIsNonProfit(...a),
-}));
+// 자동 승인 판정(autoApprovalBlocker)은 실제 구현을 쓴다 — 보안 경계라 목으로 대체하면 테스트가 의미를 잃는다.
 const mockSideEffects = jest.fn();
 jest.mock("../utils/sendApprovalSideEffects", () => ({
     sendApprovalSideEffects: (...a: unknown[]) => mockSideEffects(...a),
 }));
 jest.mock("../utils/secretParams", () => ({
+    ANTHROPIC_API_KEY: { value: () => "anthropic-key" },
     GEMINI_API_KEY: { value: () => "gemini-key" },
+    aiKeys: () => ({ anthropic: "anthropic-key", gemini: "gemini-key" }),
     GMAIL_APP_PASSWORD: { value: () => "" },
     ALIMTALK_PROXY_TOKEN: { value: () => "" },
 }));
@@ -109,7 +108,7 @@ const application = (patch: Doc = {}): Doc => ({
 
 const ocrResult = (patch: Doc = {}) => ({
     documentType: "고유번호증",
-    uniqueNumber: "123-82-00000",
+    uniqueNumber: "123-82-00008",
     extractedName: "행복장애인복지관",
     nameMatch: true,
     address: "서울시",
@@ -135,7 +134,6 @@ describe("autoApproveOrgApplication", () => {
         jest.clearAllMocks();
         mockDownload.mockResolvedValue({ base64: "BASE64", mimeType: "image/jpeg" });
         mockAnalyze.mockResolvedValue(ocrResult());
-        mockIsNonProfit.mockReturnValue(true);
         mockSideEffects.mockResolvedValue(undefined);
         jest.spyOn(console, "log").mockImplementation(() => undefined);
         jest.spyOn(console, "error").mockImplementation(() => undefined);
@@ -169,7 +167,7 @@ describe("autoApproveOrgApplication", () => {
                 status: "approved",
                 approvedAt: "SERVER_TS",
                 aiVerified: true,
-                uniqueNumber: "123-82-00000",
+                uniqueNumber: "123-82-00008",
             });
             // CSPRNG 6자리, 혼동 문자(O/0/I/1) 제외 알파벳 + 발급 시각 (utils/inviteCode.ts)
             expect(org()?.inviteCode).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
@@ -181,7 +179,7 @@ describe("autoApproveOrgApplication", () => {
         it("Storage 다운로드 URL 을 객체 경로로 바꿔 서류를 내려받는다", async () => {
             await fire();
             expect(mockDownload).toHaveBeenCalledWith("organizations/org-new/cert.jpg");
-            expect(mockAnalyze).toHaveBeenCalledWith("BASE64", "image/jpeg", "행복장애인복지관", "gemini-key");
+            expect(mockAnalyze).toHaveBeenCalledWith("BASE64", "image/jpeg", "행복장애인복지관", { anthropic: "anthropic-key", gemini: "gemini-key" });
         });
 
         it("중복 검사에 자기 자신만 걸리면 승인한다", async () => {
@@ -239,25 +237,62 @@ describe("autoApproveOrgApplication", () => {
             expect(mockSideEffects).not.toHaveBeenCalled();
         });
 
-        it("비영리 문서로 판별되지 않으면 승인하지 않는다", async () => {
-            mockIsNonProfit.mockReturnValue(false);
+        it("비영리 문서로 판별되지 않으면 승인하지 않는다 (사업자등록증 + 서류상 이름에 비영리 신호 부족)", async () => {
+            mockAnalyze.mockResolvedValue(ocrResult({
+                documentType: "사업자등록증", documentCategory: "사업자등록증", uniqueNumber: "123-89-00007",
+            }));
             await fire();
             expect(org()?.status).toBe("pending");
             expect(mockSideEffects).not.toHaveBeenCalled();
         });
 
+        it.each([
+            ["검증숫자가 틀린 번호", "123-82-00000"],
+            ["형식이 아닌 번호", "12-3456"],
+            ["영리법인 번호(가운데 81)", "123-81-00001"],
+            ["영리법인 번호(가운데 86)", "123-86-00006"],
+        ])("%s 이면 고유번호증이라도 승인하지 않는다", async (_label, uniqueNumber) => {
+            mockAnalyze.mockResolvedValue(ocrResult({ uniqueNumber }));
+            await fire();
+            expect(org()?.status).toBe("pending");
+            expect(org()?.inviteCode).toBeUndefined();
+            expect(mockSideEffects).not.toHaveBeenCalled();
+        });
+
+        it("신청 기관명에 비영리 키워드를 덧붙여도 영리 회사 서류는 승인하지 않는다 (2026-12 보안 점검)", async () => {
+            mockAnalyze.mockResolvedValue(ocrResult({
+                documentType: "사업자등록증", documentCategory: "사업자등록증",
+                uniqueNumber: "124-81-00998", extractedName: "(주)엑스", entityType: "영리",
+            }));
+            await fire(application({ name: "사회복지법인 사단법인 비영리 사회적협동조합 복지센터 (주)엑스" }));
+            expect(org()?.status).toBe("pending");
+            expect(mockSideEffects).not.toHaveBeenCalled();
+        });
+
+        it("서류상 이름을 신청명이 감싸면(덧붙여 늘린 신청명) 불일치로 보고 승인하지 않는다", async () => {
+            await fire(application({ name: "비영리 행복장애인복지관 공식" }));
+            expect(org()?.status).toBe("pending");
+            expect(mockSideEffects).not.toHaveBeenCalled();
+        });
+
+        it("서류상 이름이 법인명까지 담아 더 길면 일치로 보고 승인한다", async () => {
+            mockAnalyze.mockResolvedValue(ocrResult({ extractedName: "사회복지법인 행복재단 행복장애인복지관" }));
+            await fire();
+            expect(org()?.status).toBe("approved");
+        });
+
         it.each(["pending", "approved"])("같은 고유번호의 %s 기관이 있으면 승인을 보류한다", async (status) => {
-            orgs.set("org-existing", { name: "기존기관", status, uniqueNumber: "123-82-00000" });
+            orgs.set("org-existing", { name: "기존기관", status, uniqueNumber: "123-82-00008" });
 
             await fire();
 
             expect(org()?.status).toBe("pending");
-            expect(org()?.uniqueNumber).toBe("123-82-00000"); // 수동 검토용 기록은 남긴다
+            expect(org()?.uniqueNumber).toBe("123-82-00008"); // 수동 검토용 기록은 남긴다
             expect(mockSideEffects).not.toHaveBeenCalled();
         });
 
         it("같은 고유번호라도 거절·탈퇴한 기관은 중복으로 보지 않는다", async () => {
-            orgs.set("org-rejected", { name: "옛기관", status: "rejected", uniqueNumber: "123-82-00000" });
+            orgs.set("org-rejected", { name: "옛기관", status: "rejected", uniqueNumber: "123-82-00008" });
             await fire();
             expect(org()?.status).toBe("approved");
         });

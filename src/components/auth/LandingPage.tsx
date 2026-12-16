@@ -153,7 +153,7 @@ export default function LandingPage() {
                 </div>
 
                 <div className="mt-6 flex flex-col items-center gap-3 animate-fade-in">
-                    <p className="text-surface-500 text-xs tracking-wider">✨ 당사자 1인당 5,000원 · 광고 없음 · 클라우드 백업</p>
+                    <p className="text-surface-500 text-xs tracking-wider">✨ 2027년까지 무료 · 2028년부터 당사자 1인당 5,000원 · 광고 없음 · 클라우드 백업</p>
                     <button 
                         onClick={() => setIsFeedbackModalOpen(true)}
                         className="text-primary-400/90 hover:text-primary-300 text-sm font-medium underline underline-offset-4 transition-colors"

@@ -71,4 +71,20 @@ describe("Integration Test: disableUser → reactivateUser round-trip", () => {
             wrappedReactivateUser({ data: { uid: targetUid }, auth: { uid: adminUid, token: callerToken() as any } })
         ).rejects.toThrow("다른 기관의 직원을 재활성화할 수 없습니다.");
     });
+
+    it("blocks a disabled admin (leftover ID token) from reactivating anyone", async () => {
+        const adminUid = "admin-uid-123";
+        const targetUid = "employee-uid-456";
+        const auth = getAuth();
+
+        await auth.createUser({ uid: targetUid, email: "emp3@example.com" });
+        await db.collection("users").doc(adminUid).set({ role: "admin", organizationId: "org-1", status: "disabled" });
+        await db.collection("users").doc(targetUid).set({ role: "admin", organizationId: "org-1", status: "disabled" });
+
+        await expect(
+            wrappedReactivateUser({ data: { uid: targetUid }, auth: { uid: adminUid, token: callerToken() as any } })
+        ).rejects.toThrow("비활성화된 계정은 이 작업을 할 수 없습니다.");
+        expect((await auth.getUser(targetUid)).disabled).toBe(false); // 만든 그대로 — 재활성화 처리 안 됨
+        expect((await db.collection("users").doc(targetUid).get()).data()?.status).toBe("disabled");
+    });
 });

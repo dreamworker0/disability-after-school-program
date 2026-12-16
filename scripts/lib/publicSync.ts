@@ -54,6 +54,8 @@ const DUMMY_PHONE_DIGITS = new Set(['01012345678', '01000000000', '01099999999',
 function isDummyPhone(match: string): boolean {
     const digits = match.replace(/\D/g, '');
     if (DUMMY_PHONE_DIGITS.has(digits)) return true;
+    // 앞자리(010·011·016·017·018·019)와 상관없이 1234-5678 / 123-4567 은 예시 번호로 본다
+    if (/^01[016789](?:12345678|1234567)$/.test(digits)) return true;
     // 010 뒤 8자리가 한 숫자의 반복(01022222222 등)이면 더미로 본다
     return /^01[016789](\d)\1{6,7}$/.test(digits);
 }

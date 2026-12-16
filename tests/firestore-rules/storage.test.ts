@@ -113,7 +113,7 @@ describe('storage — organizations/{orgId}/** (고유번호증: 서버 전용)'
 });
 
 // 헬퍼를 token.get 으로 바꾼 뒤에도 피드백 첨부(FeedbackForm) 기존 동작이 그대로인지 확인한다.
-describe('storage — feedbacks/{uid}/{fileName} (기존 동작 유지)', () => {
+describe('storage — feedbacks/{uid}/{fileName}', () => {
   const path = (uid: string) => `feedbacks/${uid}/1727000000000_0.jpg`;
 
   it('user can upload a feedback image to own folder', async () => {
@@ -122,6 +122,39 @@ describe('storage — feedbacks/{uid}/{fileName} (기존 동작 유지)', () => 
 
   it('user CANNOT upload into another user folder', async () => {
     await assertFails(put(authed(env, EMP_B.uid, EMP_B.claims), path(EMP_A.uid), bytes(), 'image/jpeg'));
+  });
+
+  it('기관 관리자도 자기 폴더에 올릴 수 있다', async () => {
+    await assertSucceeds(put(authed(env, ADMIN_A.uid, ADMIN_A.claims), path(ADMIN_A.uid), bytes(), 'image/png'));
+  });
+
+  it('기관 소속이 아닌 구글 계정(클레임 없음)은 올릴 수 없다 (2026-12 보안 점검)', async () => {
+    await assertFails(put(authed(env, 'user-x', {}), path('user-x'), bytes(), 'image/jpeg'));
+  });
+
+  it('화면이 쓰는 파일 이름 형식이 아니면 올릴 수 없다', async () => {
+    const emp = authed(env, EMP_A.uid, EMP_A.claims);
+    await assertFails(put(emp, `feedbacks/${EMP_A.uid}/movie.jpg`, bytes(), 'image/jpeg'));
+    await assertFails(put(emp, `feedbacks/${EMP_A.uid}/1727000000000_7.jpg`, bytes(), 'image/jpeg'));
+    await assertFails(put(emp, `feedbacks/${EMP_A.uid}/1727000000000_0.png`, bytes(), 'image/png'));
+  });
+
+  it('이미지가 아니거나(svg 포함) 5MB 이상이면 올릴 수 없다', async () => {
+    const emp = authed(env, EMP_A.uid, EMP_A.claims);
+    await assertFails(put(emp, path(EMP_A.uid), bytes(), 'image/svg+xml'));
+    await assertFails(put(emp, path(EMP_A.uid), bytes(), 'application/pdf'));
+    await assertFails(put(emp, path(EMP_A.uid), bytes(5 * 1024 * 1024), 'image/jpeg'));
+  });
+
+  it('이미 있는 파일은 덮어쓸 수 없다', async () => {
+    await seedFile(path(EMP_A.uid));
+    await assertFails(put(authed(env, EMP_A.uid, EMP_A.claims), path(EMP_A.uid), bytes(), 'image/jpeg'));
+  });
+
+  it('OCR 신고 경로에는 아무도 올릴 수 없다', async () => {
+    await assertFails(
+      put(authed(env, EMP_A.uid, EMP_A.claims), `feedbacks/ocr-report/${EMP_A.uid}/1727000000000_0.jpg`, bytes(), 'image/jpeg')
+    );
   });
 
   it('only the owner and superAdmin can read', async () => {

@@ -5,10 +5,10 @@
  * **엄격한 조건을 모두 만족할 때만** 자동 승인한다. 하나라도 불충족이면 status:"pending" 을 유지해
  * superAdmin 이 신청 관리 화면에서 수동 검토한다 (자동 거절은 하지 않는다 — fail-safe).
  *
- * 자동 승인 조건 (AND):
- *   1. 서류상 기관명 = 신청 기관명 (nameMatch)
- *   2. 고유번호(사업자/고유) 추출됨
- *   3. 비영리 문서로 판별됨 (고유번호증 또는 비영리 키워드/사업자번호 점수)
+ * 자동 승인 조건 (AND) — 1~3 은 `autoApprovalBlocker`(utils/orgDocumentScreening.ts):
+ *   1. 서류상 기관명 = 신청 기관명 (신청명을 덧붙여 늘린 경우는 불일치)
+ *   2. 고유번호가 형식·검증숫자에 맞고, 가운데 두 자리가 영리·개인사업자 번호가 아님
+ *   3. 비영리 문서로 판별됨 (고유번호증·비영리민간단체등록증, 또는 **서류상 기관명만으로** 센 비영리 점수)
  *   4. 동일 고유번호의 pending/approved 기관이 존재하지 않음 (중복 방지)
  *
  * ⚠️ 멱등성·경합: onDocumentCreated 는 at-least-once 이므로 같은 생성 이벤트가 두 번 전달될 수 있고,
@@ -26,19 +26,19 @@
  *    '비영리 확정' 또는 '판단 애매'뿐이다. 판별 기준(isNonProfitDocument)은 두 경로가 같은 모듈을 공유한다.
  *
  * 🔒 2026-10-07: 문서에 적힌 aiVerifyDetail 을 **재사용하지 않는다** — 항상 서버가 올린 증빙을 직접 OCR 한다.
- *    예전에는 접수 때 저장된 aiVerifyDetail 을 되살려 Gemini 호출을 1회로 줄였지만, 이 트리거 입장에서
+ *    예전에는 접수 때 저장된 aiVerifyDetail 을 되살려 AI 호출을 1회로 줄였지만, 이 트리거 입장에서
  *    그 값은 "문서 필드"일 뿐 누가 썼는지 보장되지 않는다. 클라이언트가 organizations 문서를 직접 만들 수
  *    있던 시기에는 nameMatch:true 등을 위조한 문서가 그대로 자동 승인돼, 문서에 적힌 임의 전화번호·이메일로
  *    공식 승인 알림톡·메일이 나갔다. 규칙으로 생성을 막았어도(firestore.rules organizations create) 판정
- *    근거는 서버가 직접 만든 값만 쓴다 — 주간활동 앱과 같은 방식. 비용은 신청 1건당 Gemini 1회 추가.
+ *    근거는 서버가 직접 만든 값만 쓴다 — 주간활동 앱과 같은 방식. 비용은 신청 1건당 AI 호출 1회 추가.
  *    증빙 경로도 반드시 이 기관 폴더(organizations/{orgId}/) 안이어야 한다(Admin SDK 다운로드는 규칙 우회).
  */
 import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { analyzeOrgDocument, downloadFileAsBase64, parseOrgStoragePath } from "../utils/orgDocumentOcr";
-import { isNonProfitDocument } from "../utils/orgDocumentScreening";
+import { autoApprovalBlocker } from "../utils/orgDocumentScreening";
 import { sendApprovalSideEffects } from "../utils/sendApprovalSideEffects";
-import { GEMINI_API_KEY, GMAIL_APP_PASSWORD, ALIMTALK_PROXY_TOKEN } from "../utils/secretParams";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, GMAIL_APP_PASSWORD, ALIMTALK_PROXY_TOKEN, aiKeys } from "../utils/secretParams";
 import { captureError } from "../utils/sentry";
 
 import { allocateInviteCode, inviteCodeFields } from "../utils/inviteCode";
@@ -63,7 +63,7 @@ export const autoApproveOrgApplication = onDocumentCreated(
         memory: "512MiB",
         timeoutSeconds: 120,
         // minInstances 미지정 = 0 유지 (상시 워밍 512MiB 재도입 금지 — do-not-reintroduce R4)
-        secrets: [GEMINI_API_KEY, GMAIL_APP_PASSWORD, ALIMTALK_PROXY_TOKEN],
+        secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY, GMAIL_APP_PASSWORD, ALIMTALK_PROXY_TOKEN],
     },
     async (event) => {
         const snap = event.data;
@@ -105,7 +105,7 @@ export const autoApproveOrgApplication = onDocumentCreated(
 
             // 문서의 aiVerifyDetail 은 판정에 쓰지 않는다(헤더 🔒 참고) — 항상 직접 OCR.
             const { base64, mimeType } = await downloadFileAsBase64(storagePath);
-            const ocr = await analyzeOrgDocument(base64, mimeType, orgName, GEMINI_API_KEY.value());
+            const ocr = await analyzeOrgDocument(base64, mimeType, orgName, aiKeys());
 
             // OCR 결과는 승인 여부와 무관하게 항상 기록 → 수동 검토 보조 + 재분석 결과 제공.
             const detailUpdate: Record<string, unknown> = {
@@ -123,9 +123,10 @@ export const autoApproveOrgApplication = onDocumentCreated(
                 address: ocr.address || "",
             };
 
-            const nonProfit = isNonProfitDocument(ocr.documentType, ocr.uniqueNumber, ocr.extractedName, orgName);
-            // 엄격 기준: nameMatch(=ocr.aiVerified) + 고유번호 + 비영리. 하나라도 불충족이면 pending 유지.
-            const wantApprove = ocr.aiVerified && nonProfit;
+            // 엄격 기준: 기관명 정확 일치 + 유효한 비영리 번호 + 비영리 서류. 하나라도 불충족이면 pending 유지.
+            // 신청자가 쓴 기관명은 키워드 점수에 넣지 않는다(2026-12 보안 점검 — 덧붙인 키워드로 영리 서류 통과).
+            const blocker = autoApprovalBlocker(ocr, orgName);
+            const wantApprove = blocker === null;
 
             // 승인 확정은 트랜잭션으로: 라이브 상태 재확인(멱등성) + 중복 고유번호 재확인(경합 직렬화) + 문서 쓰기.
             // 트랜잭션 콜백은 재시도될 수 있으므로 내부에서는 순수 Firestore read/write 만 수행한다(외부 I/O 금지).
@@ -166,13 +167,14 @@ export const autoApproveOrgApplication = onDocumentCreated(
             });
 
             if (outcome.approved) {
-                console.log(`[AutoApprove] 자동 승인 확정: ${orgName} (${orgId}), 초대코드: ${outcome.inviteCode}`);
+                // 초대코드 값은 남기지 않는다 — 로그 열람 권한만으로 신청자보다 먼저 가입해 admin 이 될 수 있다.
+                console.log(`[AutoApprove] 자동 승인 확정: ${orgName} (${orgId}), 초대코드 발급됨`);
                 // 비멱등 발송(알림톡/이메일)은 승인을 실제로 성사시킨 이 실행에서만 1회 수행.
                 await sendApprovalSideEffects(orgId, after, outcome.inviteCode, "AutoApprove");
             } else {
                 console.log(
                     `[AutoApprove] 자동 승인 미충족/보류 → pending 유지: ${orgName} (${orgId}) ` +
-                    `nameMatch=${ocr.nameMatch}, uniqueNumber=${!!ocr.uniqueNumber}, nonProfit=${nonProfit}` +
+                    `blocker=${blocker ?? "none"}` +
                     ("duplicate" in outcome && outcome.duplicate ? ", duplicate=true" : ""),
                 );
             }

@@ -53,6 +53,7 @@ export { syncHolidaysScheduled } from "./scheduler/syncHolidays";
 export { backupFirestore } from "./scheduler/backupFirestore";
 export { autoPurgeOrgs } from "./scheduler/autoPurgeOrgs";
 export { cleanupCertificateImages } from "./scheduler/cleanupCertificateImages";
+export { cleanupOrphanFeedbackImages } from "./scheduler/cleanupOrphanFeedbackImages";
 export { cleanupRateLimits } from "./scheduler/cleanupRateLimits";
 export { computeDashboardStats } from "./scheduler/computeDashboardStatsScheduler";
 export { auditOrphanReferences } from "./scheduler/auditOrphanReferences";

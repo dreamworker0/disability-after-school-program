@@ -15,7 +15,10 @@
 const mockSendMail = jest.fn();
 jest.mock("nodemailer", () => ({ createTransport: () => ({ sendMail: (...a: unknown[]) => mockSendMail(...a) }) }));
 const mockDiscord = jest.fn();
-jest.mock("../utils/discord", () => ({ sendDiscordAlert: (...a: unknown[]) => mockDiscord(...a) }));
+jest.mock("../utils/discord", () => ({
+    sendDiscordAlert: (...a: unknown[]) => mockDiscord(...a),
+    escapeDiscordMarkdown: jest.requireActual("../utils/discord").escapeDiscordMarkdown,
+}));
 const mockRejectionAlimtalk = jest.fn();
 jest.mock("../utils/sendAlimtalk", () => ({ sendRejectionAlimtalk: (...a: unknown[]) => mockRejectionAlimtalk(...a) }));
 jest.mock("../utils/secretParams", () => ({ GMAIL_APP_PASSWORD: { value: () => "" }, ALIMTALK_PROXY_TOKEN: { value: () => "" } }));
@@ -41,7 +44,10 @@ async function fire(before: Doc | undefined, after: Doc | undefined) {
         params: { orgId: "org-a" },
     });
 }
-const discordPayload = () => JSON.stringify(mockDiscord.mock.calls[0][0]);
+/** Discord 에 보이는 글자 기준 — escapeDiscordMarkdown 의 역슬래시를 걷어 내고 비교한다 */
+const discordPayload = () =>
+    JSON.stringify(mockDiscord.mock.calls[0][0], (_k: string, v: unknown) => (typeof v === "string" ? v.replace(/\\([\\`*_~|>[\]#])/g, "$1") : v));
+const rawDiscordPayload = () => JSON.stringify(mockDiscord.mock.calls[0][0]);
 
 describe("notifyNewApplication", () => {
     const env = { ...process.env };
@@ -89,6 +95,14 @@ describe("notifyNewApplication", () => {
             expect(payload).toContain("김*청");
             expect(payload).toContain("010****78");
             expect(payload).toContain("ki***@example.org");
+        });
+
+        it("Discord 에 보낼 때 기관명의 마크다운 링크 문법을 무력화한다 (2026-12 보안 점검)", async () => {
+            await fire(undefined, application({ name: "[신청 승인하기](https://evil.example/x)" }));
+
+            const raw = rawDiscordPayload();
+            expect(raw).not.toContain("[신청 승인하기](");
+            expect(raw).toContain("\\\\[신청 승인하기\\\\]");
         });
 
         it("운영자 메일 본문의 신청자 입력값은 HTML 이스케이프한다 (피싱 링크 주입 차단)", async () => {

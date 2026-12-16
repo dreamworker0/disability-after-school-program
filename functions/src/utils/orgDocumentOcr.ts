@@ -1,12 +1,12 @@
 /**
- * orgDocumentOcr — 기관 증빙 서류 OCR 코어 (Gemini)
+ * orgDocumentOcr — 기관 증빙 서류 OCR 코어 (Claude Opus → 실패 시 Gemini, utils/aiClient.ts)
  *
  * ocrDocument(콜러블 · superAdmin 'AI 재분석')과 autoApproveOrgApplication(트리거)이
  * 동일한 판별 로직을 공유하도록 프롬프트·다운로드·파싱을 이 모듈로 단일화한다.
  * 인증·Rate Limit·경로 인가는 호출자(콜러블)의 책임이며 여기서는 순수 OCR 만 수행한다.
  */
 import { getStorage } from "firebase-admin/storage";
-import { GoogleGenAI } from "@google/genai";
+import { generateAiText, type AiKeys } from "./aiClient";
 
 /**
  * 서류 종류 — 접수 게이트(orgDocumentScreening)가 판정에 쓰는 정규화된 분류.
@@ -101,19 +101,18 @@ export function normalizeName(name: string): string {
 }
 
 /**
- * Gemini 로 서류를 분석해 문서유형·고유번호·기관명·주소를 추출하고, 신청 기관명과 대조한다.
+ * AI 로 서류를 분석해 문서유형·고유번호·기관명·주소를 추출하고, 신청 기관명과 대조한다.
  * @param base64Data 서류 이미지 base64 (data: prefix 제외)
  * @param mimeType 이미지 MIME 타입
  * @param orgName 신청한 기관명 (대조 기준)
- * @param apiKey Gemini API 키 (호출자가 defineSecret 값으로 주입)
+ * @param keys Claude·Gemini API 키 (호출자가 secretParams.aiKeys() 로 주입 — 함수 secrets 에 두 키 모두 선언할 것)
  */
 export async function analyzeOrgDocument(
     base64Data: string,
     mimeType: string,
     orgName: unknown,
-    apiKey: string,
+    keys: AiKeys,
 ): Promise<OcrResult> {
-    const ai = new GoogleGenAI({ apiKey });
 
     const prompt = `이 이미지는 비영리 기관이 제출한 증빙 서류(고유번호증, 사업자등록증, 법인등기부등본 등)여야 합니다.
 실제로 어떤 파일인지 먼저 판단한 뒤, 다음 항목을 추출해주세요:
@@ -133,28 +132,21 @@ export async function analyzeOrgDocument(
 
 확인할 수 없는 값은 null로 표시하세요. 추측하지 말고 서류에 실제로 보이는 내용만 근거로 판단하세요.`;
 
-    const response = await ai.models.generateContent({
-        model: "gemini-3.1-flash-lite",
-        // JSON 강제 — 모델이 항상 유효한 JSON 만 응답하도록 해 파싱 실패율을 낮춘다.
-        // (아래 정규식 매칭은 방어적 폴백으로 유지)
-        config: { responseMimeType: "application/json" },
-        contents: [
-            {
-                role: "user",
-                parts: [
-                    {
-                        inlineData: {
-                            mimeType,
-                            data: base64Data,
-                        },
-                    },
-                    { text: prompt },
-                ],
-            },
-        ],
-    });
+    const response = await generateAiText(
+        {
+            task: "orgDocumentOcr",
+            logTag: "orgDocumentOcr",
+            content: [
+                { type: "media", data: base64Data, mimeType },
+                { type: "text", text: prompt },
+            ],
+            // Gemini 대체 시 JSON 강제 — 파싱 실패율을 낮춘다. (아래 정규식 매칭은 방어적 폴백으로 유지)
+            gemini: { json: true },
+        },
+        keys,
+    );
 
-    const text = response.text?.trim() || "";
+    const text = response.text;
 
     const result: OcrResult = {
         documentType: null,
@@ -195,7 +187,7 @@ export async function analyzeOrgDocument(
     result.aiVerified = result.nameMatch && !!result.uniqueNumber;
 
     console.log(
-        `OCR 완료: nameMatch=${result.nameMatch}, aiVerified=${result.aiVerified}, ` +
+        `OCR 완료(${response.provider}): nameMatch=${result.nameMatch}, aiVerified=${result.aiVerified}, ` +
         `category=${result.documentCategory}, entity=${result.entityType}`,
     );
 

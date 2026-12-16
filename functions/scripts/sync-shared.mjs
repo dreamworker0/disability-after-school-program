@@ -23,6 +23,7 @@ const SHARED_FILES = [
     ['src/lib/faqData.ts', 'functions/src/utils/faqData.ts'],
     ['src/lib/legalVersions.ts', 'functions/src/utils/legalVersions.ts'],
     ['src/lib/firestore/beneficiaryReferences.ts', 'functions/src/utils/beneficiaryReferences.ts'],
+    ['src/lib/miniMarkdown.ts', 'functions/src/utils/miniMarkdown.ts'],
 ];
 
 // CRLF/LF 차이(Windows autocrlf)는 내용 차이로 보지 않는다.

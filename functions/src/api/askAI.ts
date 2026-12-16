@@ -1,16 +1,14 @@
 /**
  * askAI — AI에게 물어보기 Cloud Function
  *
- * FAQ 데이터 + 사용 설명서를 컨텍스트로 활용하여
- * Gemini flash-lite로 사용자 질문에 답변한다.
+ * FAQ 데이터 + 사용 설명서를 컨텍스트로 활용하여 사용자 질문에 답변한다.
+ * Claude Haiku 로 답하고, 실패하면 Gemini 로 대체한다(utils/aiClient.ts).
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
-import { defineSecret } from "firebase-functions/params";
-import { GoogleGenAI } from "@google/genai";
 import { buildFaqPromptText } from "../utils/faqData";
 import { checkRateLimitByUid } from "../utils/rateLimit";
-
-const geminiApiKey = defineSecret("GEMINI_API_KEY");
+import { generateAiText } from "../utils/aiClient";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, aiKeys } from "../utils/secretParams";
 
 /**
  * 사용 설명서 요약 텍스트 (manualSections.ts의 핵심 내용을 축약)
@@ -39,11 +37,12 @@ const MANUAL_SUMMARY = `
 export const askAI = onCall(
     {
         region: "asia-northeast3",
-        timeoutSeconds: 30,
+        // Claude 대기(최대 15초) 뒤 Gemini 대체까지 들어가도록 30초 → 45초
+        timeoutSeconds: 45,
         memory: "256MiB",
         enforceAppCheck: true,
         cors: true,
-        secrets: [geminiApiKey],
+        secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY],
     },
     async (request) => {
         // 인증 확인
@@ -68,7 +67,8 @@ export const askAI = onCall(
         try {
             const faqText = buildFaqPromptText();
 
-            const prompt = `당신은 '장애청소년 방과후 교실 기록관리 시스템'의 AI 도우미입니다.
+            // 규칙·FAQ·설명서는 질문과 무관하게 같으므로 system 으로 분리한다 — Claude 가 캐시해 반복 비용을 줄인다.
+            const system = `당신은 '장애청소년 방과후 교실 기록관리 시스템'의 AI 도우미입니다.
 사용자의 질문에 친절하고 정확하게 답변해주세요.
 
 [중요 규칙]
@@ -91,22 +91,18 @@ export const askAI = onCall(
 [자주 하는 질문(FAQ)]
 ${faqText}
 
-${MANUAL_SUMMARY}
+${MANUAL_SUMMARY}`;
 
-[사용자 질문]
-"${question}"
-
-답변:`;
-
-            const ai = new GoogleGenAI({ apiKey: geminiApiKey.value() });
-            const response = await ai.models.generateContent({
-                model: "gemini-3.1-flash-lite",
-                contents: [{ role: "user", parts: [{ text: prompt }] }],
-                config: {
-                    maxOutputTokens: 500,
-                    temperature: 0.3,
+            const response = await generateAiText(
+                {
+                    task: "askAI",
+                    logTag: "askAI",
+                    system,
+                    content: [{ type: "text", text: `[사용자 질문]\n"${question}"\n\n답변:` }],
+                    gemini: { maxOutputTokens: 500, temperature: 0.3 },
                 },
-            });
+                aiKeys(),
+            );
 
             const answer = response.text?.trim() || "죄송합니다, 답변을 생성하지 못했습니다. '건의하기'를 통해 개발자에게 직접 문의해주세요.";
 

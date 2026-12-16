@@ -14,7 +14,7 @@ describe('readCacheState', () => {
         const state = readCacheState(
             {
                 '2026': { '2026-01-01': '1월1일', '2026-02-17': '설날' },
-                syncMeta: { '2026': new Date(NOW - 3 * DAY).toISOString() },
+                syncMeta: { '2026': new Date(NOW - 1 * DAY).toISOString() },
             },
             2026,
             NOW,
@@ -25,11 +25,11 @@ describe('readCacheState', () => {
         expect(state.lastSyncedAt).not.toBeNull();
     });
 
-    it('14일 넘게 갱신되지 않았으면 fresh=false', () => {
+    it('3일 넘게 갱신되지 않았으면 fresh=false (매일 실행 3회 연속 실패)', () => {
         const state = readCacheState(
             {
                 '2026': { '2026-01-01': '1월1일' },
-                syncMeta: { '2026': new Date(NOW - 15 * DAY).toISOString() },
+                syncMeta: { '2026': new Date(NOW - 4 * DAY).toISOString() },
             },
             2026,
             NOW,

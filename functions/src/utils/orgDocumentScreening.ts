@@ -95,6 +95,71 @@ export function isNonProfitDocument(
     return nonProfitScore(uniqueNumber, extractedName, orgName) >= NONPROFIT_SCORE_THRESHOLD;
 }
 
+/**
+ * 사업자등록번호·고유번호(XXX-XX-XXXXX) 형식과 검증숫자를 확인한다.
+ * 가중치 1,3,7,1,3,7,1,3,5 를 곱해 더하고, 9번째 자리×5 의 십의 자리를 더한 뒤
+ * (10 - 합 % 10) % 10 이 마지막 자리와 같아야 한다. 구분자(하이픈·공백)는 무시한다.
+ */
+export function isValidBusinessNumber(value: string | null): boolean {
+    if (!value) return false;
+    const digits = value.replace(/[^0-9]/g, "");
+    if (!/^\d{10}$/.test(digits)) return false;
+    const d = digits.split("").map(Number);
+    const weights = [1, 3, 7, 1, 3, 7, 1, 3, 5];
+    let sum = weights.reduce((acc, w, i) => acc + d[i] * w, 0);
+    sum += Math.floor((d[8] * 5) / 10);
+    return (10 - (sum % 10)) % 10 === d[9];
+}
+
+/**
+ * 자동 승인을 허용하는 번호 가운데 두 자리.
+ * 82=비영리법인, 83=국가·지자체, 80·89=법인 아닌 단체의 고유번호.
+ * 81·84~88(영리·외국법인)과 01~79·90~99(개인사업자)는 자동 승인하지 않는다 — 수동 검토로 넘긴다.
+ */
+const AUTO_APPROVE_MIDDLE_CODES = new Set(["80", "82", "83", "89"]);
+
+/** 자동 승인을 막는 사유 (null 이면 자동 승인 조건 충족) */
+export type AutoApprovalBlocker =
+    | "NO_NAME"
+    | "NAME_MISMATCH"
+    | "INVALID_NUMBER"
+    | "NOT_NONPROFIT_NUMBER"
+    | "NOT_NONPROFIT_DOCUMENT";
+
+/**
+ * 자동 승인 판정 (엄격). 접수 게이트(screenOrgDocument)는 정상 기관을 막지 않으려고 느슨하게 두지만,
+ * 자동 승인은 운영자 확인 없이 초대코드·공식 알림톡을 내보내므로 **서버가 서류에서 읽은 값만** 본다.
+ *
+ * 2026-12 보안 점검에서 막은 우회:
+ *  - 신청자가 쓴 기관명에 '사회복지법인 사단법인 비영리…' 를 덧붙여 키워드 점수를 올리면
+ *    영리 회사 사업자등록증으로도 비영리 판정이 났다 → 점수는 서류상 기관명(extractedName)만으로 센다.
+ *  - 기관명 대조가 '신청명이 서류명을 포함'해도 일치였다 → 신청명을 덧붙여 늘린 경우는 불일치로 본다.
+ *    (서류명이 법인명까지 담아 더 긴 경우 — '사회복지법인 ○○재단 ○○복지관' vs '○○복지관' — 만 허용)
+ *  - 번호 형식·검증숫자를 보지 않았다 → 형식·검증숫자·가운데 두 자리(영리·개인사업자 차단)를 확인한다.
+ * 실제 비영리기관 서류를 도용하거나 정교하게 위조한 서류는 이 함수로 막을 수 없다(운영 결정 2026-12-13:
+ * 자동 승인 유지). 걸리면 자동 거절이 아니라 pending 으로 남아 superAdmin 이 수동 검토한다.
+ */
+export function autoApprovalBlocker(ocr: OcrResult, orgName: string): AutoApprovalBlocker | null {
+    const normalize = (s: string) => s.replace(/\s+/g, "").toLowerCase();
+    const applied = normalize(orgName || "");
+    const extracted = normalize(ocr.extractedName || "");
+    if (!applied || !extracted) return "NO_NAME";
+    const nameOk = applied === extracted || (applied.length >= 4 && extracted.includes(applied));
+    if (!nameOk) return "NAME_MISMATCH";
+
+    if (!isValidBusinessNumber(ocr.uniqueNumber)) return "INVALID_NUMBER";
+    const middle = (ocr.uniqueNumber || "").replace(/[^0-9]/g, "").slice(3, 5);
+    if (!AUTO_APPROVE_MIDDLE_CODES.has(middle)) return "NOT_NONPROFIT_NUMBER";
+
+    const category = inferCategory(ocr.documentType, ocr.documentCategory);
+    const nonProfitDoc = category === "고유번호증"
+        || category === "비영리민간단체등록증"
+        || nonProfitScore(ocr.uniqueNumber, ocr.extractedName, "") >= NONPROFIT_SCORE_THRESHOLD;
+    if (!nonProfitDoc) return "NOT_NONPROFIT_DOCUMENT";
+
+    return null;
+}
+
 /** documentType 문자열에서 서류 종류를 보정한다 (모델이 category 를 비워 보낸 경우 대비) */
 function inferCategory(documentType: string | null, category: DocumentCategory | null): DocumentCategory | null {
     if (category) return category;

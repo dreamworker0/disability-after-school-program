@@ -10,7 +10,7 @@ import { TERMS_VERSION, PRIVACY_VERSION } from "../utils/legalVersions";
 import { checkAgreements } from "../utils/legalConsent";
 import { analyzeOrgDocument, type OcrResult } from "../utils/orgDocumentOcr";
 import { screenOrgDocument, shouldBlockApplication, type ScreeningResult } from "../utils/orgDocumentScreening";
-import { GEMINI_API_KEY } from "../utils/secretParams";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, aiKeys } from "../utils/secretParams";
 
 /** 신청자가 화면에서 실제로 동의한 내용 (개인정보보호법 제22조 동의 증빙) */
 interface AgreementsPayload {
@@ -51,6 +51,20 @@ const FIELD_MAX_LENGTH = {
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 /**
+ * 인터넷 주소처럼 보이는가. 기관명·신청자 이름은 승인 알림톡(공식 카카오 채널)·메일 본문에 그대로
+ * 들어간다. 연락처는 검증하지 않으므로, 주소를 넣으면 남의 번호로 공식 채널 낚시 문자를 보낼 수 있다
+ * (2026-12 보안 점검). 기관명에 주소가 들어갈 일은 없으므로 막는다.
+ */
+export function looksLikeUrl(value: string): boolean {
+    return /(https?:|:\/\/|www\.|\.(com|net|org|kr|io|me|ly|xyz|site|link|app|shop|top|click)(\b|\/))/i.test(value);
+}
+
+/** 휴대폰 번호인가 (010·011·016~019, 하이픈 등 구분자는 무시) — 승인 알림톡을 받을 수 있는 번호만 접수한다 */
+function isMobilePhoneNumber(value: string): boolean {
+    return /^01[016789]\d{7,8}$/.test(value.replace(/[^0-9]/g, ""));
+}
+
+/**
  * 증빙서류 사전 판별 — OCR 후 접수 가능 여부를 판정한다.
  * OCR 자체가 실패하면 **접수를 막지 않는다**(null 반환): AI 장애로 정상 기관의 신청이
  * 통째로 막히는 쪽이, 이상한 서류 몇 건이 pending 으로 들어오는 것보다 나쁘다.
@@ -62,7 +76,7 @@ async function screenDocument(
     emailForLog: string,
 ): Promise<{ ocr: OcrResult; screening: ScreeningResult } | null> {
     try {
-        const ocr = await analyzeOrgDocument(base64Data, mimeType, orgName, GEMINI_API_KEY.value());
+        const ocr = await analyzeOrgDocument(base64Data, mimeType, orgName, aiKeys());
         return { ocr, screening: screenOrgDocument(ocr, orgName) };
     } catch (err) {
         log("WARNING", "submitOrgApplication", "증빙서류 사전 판별 실패 → 검증 없이 접수 진행", {
@@ -87,11 +101,11 @@ export const submitOrgApplication = onCall(
     {
         region: "asia-northeast3",
         memory: "512MiB",
-        // OCR(Gemini) 호출이 들어와 60s 로는 콜드스타트 + 분석에 빠듯하다 (ocrDocument 와 동일하게 120s).
+        // OCR(AI) 호출이 들어와 60s 로는 콜드스타트 + 분석에 빠듯하다 (ocrDocument 와 동일하게 120s).
         timeoutSeconds: 120,
         // 로그인 전 공개 엔드포인트 — App Check 로 봇 차단 (디버그 토큰 등록 완료 2026-06-11)
         enforceAppCheck: true,
-        secrets: [GEMINI_API_KEY],
+        secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY],
     },
     wrapHandler("submitOrgApplication", async (request: CallableRequest<Partial<SubmitApplicationPayload>>) => {
         const payload = request.data;
@@ -108,6 +122,17 @@ export const submitOrgApplication = onCall(
             if (value !== undefined && (typeof value !== "string" || value.length > max)) {
                 throw new HttpsError("invalid-argument", "입력값이 너무 길거나 형식이 올바르지 않습니다.");
             }
+        }
+        if (looksLikeUrl(payload.orgName) || looksLikeUrl(payload.applicantName)) {
+            throw new HttpsError("invalid-argument", "기관명과 신청자 이름에는 인터넷 주소를 넣을 수 없습니다.");
+        }
+        // 승인되면 초대 코드가 이 번호로 카카오 알림톡으로 간다 — 유선 번호로는 받을 수 없다.
+        // 클라이언트(useOrgApplication.isMobilePhoneNumber)와 같은 규칙. 문구는 사용자에게 그대로 보인다.
+        if (!isMobilePhoneNumber(payload.applicantPhone)) {
+            throw new HttpsError(
+                "invalid-argument",
+                "휴대폰 번호(010으로 시작)를 입력해 주세요. 승인되면 초대 코드를 카카오톡으로 보내 드립니다."
+            );
         }
         if (typeof payload.imageBase64 !== "string" || payload.imageBase64.length > MAX_BASE64_SIZE) {
             throw new HttpsError("invalid-argument", "이미지 크기가 너무 큽니다 (최대 5MB).");
@@ -134,7 +159,7 @@ export const submitOrgApplication = onCall(
         const emailForLog = maskEmail(email);
 
         // 2. Rate Limit — 2단계.
-        //   (a) 서류 판별(=Gemini 호출) 자체의 남용 방지. 오제출로 반려된 시도도 여기에 포함되므로
+        //   (a) 서류 판별(=AI 호출) 자체의 남용 방지. 오제출로 반려된 시도도 여기에 포함되므로
         //       (b)보다 넉넉하게 잡아, 서류를 두어 번 잘못 올린 신청자가 잠기지 않게 한다.
         //   (b) 실제 접수 건수 제한 — 판별을 통과한 신청에만 적용한다(아래).
         // checkRateLimitByUid는 원래 uid 기반이지만, 이메일을 uid처럼 활용하여 제한
@@ -143,7 +168,7 @@ export const submitOrgApplication = onCall(
         //   ① 이메일 → ② IP → ③ 전역(일 상한). **좁은 키 → 넓은 키 순서**여야 한다: 전역을 먼저 세면
         //   좁은 키에서 거부될 요청도 전역 카운터를 소비해, 한 IP 의 반복 호출만으로 그날 정상 신청이
         //   전면 차단된다(상한이 서비스 거부 수단이 됨). 모두 failClosed — 레이트리밋 저장소 장애 창이
-        //   곧 무제한 Gemini 비용·운영자 알림 스팸 창이 되므로 가용성보다 차단을 택한다(주간활동과 동일).
+        //   곧 무제한 AI 비용·운영자 알림 스팸 창이 되므로 가용성보다 차단을 택한다(주간활동과 동일).
         const failClosed = { failClosed: true } as const;
         const screenRl = await getRateLimits("submitOrgApplicationScreen");
         await checkRateLimitByUid("submitOrgApplicationScreen", email, screenRl.max, screenRl.windowSec, failClosed);

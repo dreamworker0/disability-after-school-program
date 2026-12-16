@@ -19,7 +19,7 @@
 export const TERMS_VERSION = '2026-02-01';
 
 /** 개인정보 처리방침 시행일 — src/components/auth/PrivacyPage.tsx */
-export const PRIVACY_VERSION = '2026-08-05';
+export const PRIVACY_VERSION = '2026-12-16';
 
 /** 'YYYY-MM-DD' → '2026년 8월 5일' (문서 상단 시행일 표기용) */
 export function formatLegalVersion(version: string): string {

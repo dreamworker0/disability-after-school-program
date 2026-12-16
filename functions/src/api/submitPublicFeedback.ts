@@ -6,7 +6,7 @@ import { getRateLimits, PUBLIC_INQUIRY_AUTHOR_UID } from "../utils/constants";
 /**
  * 입력 길이 상한.
  * Admin SDK 로 쓰므로 firestore.rules 의 feedbacks 길이 제한(message <= 2000)을 거치지 않는다.
- * 상한이 없으면 문서 한도(1MiB)까지 저장되고, 그 본문이 그대로 Gemini 초안 프롬프트로 들어갔다.
+ * 상한이 없으면 문서 한도(1MiB)까지 저장되고, 그 본문이 그대로 AI 초안 프롬프트로 들어갔다.
  * 로그인 사용자 건의와 같은 기준으로 맞춘다.
  */
 export const PUBLIC_FEEDBACK_MAX_LENGTH = {
@@ -55,7 +55,7 @@ export const submitPublicFeedback = onCall(
         // Rate Limit — 이메일 → IP → 전역, 좁은 키부터 센다(submitOrgApplication 과 같은 구조).
         // 이메일은 호출자가 마음대로 바꿀 수 있어 그 키 하나로는 상한이 없는 것과 같았다.
         // 전역을 먼저 세면 좁은 키에서 거부될 요청도 전역 카운터를 소비해, 한 IP 의 반복 호출만으로
-        // 그날 정상 문의가 막힌다. 저장 후 트리거가 Gemini·Discord 를 부르므로 저장소 장애 시에는
+        // 그날 정상 문의가 막힌다. 저장 후 트리거가 AI·Discord 를 부르므로 저장소 장애 시에는
         // 통과 대신 거부(failClosed)를 택한다.
         const failClosed = { failClosed: true } as const;
         const emailRl = await getRateLimits("submitPublicFeedback");

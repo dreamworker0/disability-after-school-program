@@ -1,0 +1,88 @@
+import { Fragment, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { parseMarkdown, type MdInline } from '../../lib/miniMarkdown';
+
+/**
+ * 마크다운 글 표시 — 건의·문의 질문과 운영자 답변(운영자 화면), 답변 알림(알림함)에 쓴다.
+ *
+ * 해석은 src/lib/miniMarkdown.ts 가 하고, 여기서는 구조를 React 요소로만 옮긴다. 글자는 전부
+ * 텍스트 노드로 들어가므로(dangerouslySetInnerHTML 없음) 사용자가 쓴 질문에 HTML이 섞여도 실행되지 않는다.
+ */
+interface MarkdownTextProps {
+    text: string;
+    /** 'xs'는 알림함처럼 좁은 곳 */
+    size?: 'sm' | 'xs';
+    className?: string;
+    /**
+     * 링크를 눌러도 감싼 카드의 클릭·Enter(알림 읽음 처리 등)가 함께 일어나지 않게 한다.
+     * Enter 도 막는 이유: 카드의 onKeyDown 이 Enter 에 preventDefault 를 걸어 링크 이동이 취소된다.
+     */
+    stopLinkPropagation?: boolean;
+}
+
+const stopClick = (e: MouseEvent) => e.stopPropagation();
+const stopKey = (e: KeyboardEvent) => e.stopPropagation();
+
+function renderInline(nodes: MdInline[], stopLink: boolean): ReactNode[] {
+    return nodes.map((n, i) => {
+        switch (n.type) {
+            case 'text': return <Fragment key={i}>{n.text}</Fragment>;
+            case 'strong': return <strong key={i} className="font-semibold text-surface-800 dark:text-surface-100">{renderInline(n.children, stopLink)}</strong>;
+            case 'em': return <em key={i}>{renderInline(n.children, stopLink)}</em>;
+            case 'code': return <code key={i} className="px-1 py-0.5 rounded bg-surface-100 dark:bg-surface-700 font-mono text-[0.9em]">{n.text}</code>;
+            case 'link': return (
+                <a
+                    key={i}
+                    href={n.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary-500 hover:text-primary-600 dark:text-primary-400 dark:hover:text-primary-300 underline break-all"
+                    onClick={stopLink ? stopClick : undefined}
+                    onKeyDown={stopLink ? stopKey : undefined}
+                >
+                    {renderInline(n.children, stopLink)}
+                </a>
+            );
+            default: return null;
+        }
+    });
+}
+
+function withBreaks(lines: MdInline[][], stopLink: boolean): ReactNode[] {
+    return lines.map((line, i) => (
+        <Fragment key={i}>
+            {i > 0 && <br />}
+            {renderInline(line, stopLink)}
+        </Fragment>
+    ));
+}
+
+export default function MarkdownText({ text, size = 'sm', className = '', stopLinkPropagation = false }: MarkdownTextProps) {
+    const blocks = parseMarkdown(text);
+    const gap = size === 'xs' ? 'space-y-1' : 'space-y-2';
+    const heading = size === 'xs' ? ['text-sm', 'text-sm', 'text-xs'] : ['text-base', 'text-base', 'text-sm'];
+
+    return (
+        <div className={`break-words ${gap} ${className}`}>
+            {blocks.map((b, i) => {
+                switch (b.type) {
+                    case 'paragraph':
+                        return <p key={i}>{withBreaks(b.lines, stopLinkPropagation)}</p>;
+                    case 'heading':
+                        return <p key={i} className={`${heading[b.level - 1]} font-bold text-surface-800 dark:text-surface-100`}>{renderInline(b.children, stopLinkPropagation)}</p>;
+                    case 'quote':
+                        return <blockquote key={i} className="pl-3 border-l-2 border-surface-300 dark:border-surface-600 text-surface-500 dark:text-surface-400">{withBreaks(b.lines, stopLinkPropagation)}</blockquote>;
+                    case 'list': {
+                        const items = b.items.map((it, k) => <li key={k}>{renderInline(it, stopLinkPropagation)}</li>);
+                        return b.ordered
+                            ? <ol key={i} start={b.start} className="list-decimal pl-5 space-y-0.5">{items}</ol>
+                            : <ul key={i} className="list-disc pl-5 space-y-0.5">{items}</ul>;
+                    }
+                    case 'hr':
+                        return <hr key={i} className="border-surface-200 dark:border-surface-600" />;
+                    default:
+                        return null;
+                }
+            })}
+        </div>
+    );
+}

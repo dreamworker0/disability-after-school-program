@@ -419,35 +419,17 @@ service cloud.firestore {
     }
 
     // === 알림 ===
-    function notificationTargetInMyOrg() {
-      // 수신자(targetUid)가 발신자와 동일 기관 소속인지 users 문서로 검증
-      // (users.organizationId == 발신자 orgId). 없는 사용자면 get()이 실패해 fail-closed.
-      return exists(/databases/$(database)/documents/users/$(request.resource.data.targetUid))
-        && get(/databases/$(database)/documents/users/$(request.resource.data.targetUid))
-             .data.organizationId == userOrgId();
-    }
     match /notifications/{notificationId} {
       allow read: if resource.data.targetUid == request.auth.uid || isSuperAdmin();
-      // 같은 기관 멤버에게만 알림 생성 가능 (Cloud Functions는 admin SDK로 Rules 우회)
-      // 발신자 org 태깅(organizationId)뿐 아니라 수신자가 실제 동일 기관 소속인지까지 확인해
-      // 교차 테넌트로 알림을 꽂는 행위를 차단한다.
+      // 클라이언트 생성은 superAdmin 만 — 클라이언트에서 알림을 만드는 화면은 superAdmin 신청 관리
+      // (useOrgApplications)뿐이고, 나머지 알림은 Cloud Functions(Admin SDK, 규칙 우회)가 만든다.
       //
-      // 기관 격리만으로는 **누가 무엇을 보내는지**가 열려 있었다 — 직원이 같은 기관의 아무에게나
-      // 관리자 공지처럼 보이는 알림을 꾸며 넣을 수 있었고(앱 안 피싱) 발신자 흔적도 없었다.
-      //   - senderUid 를 토큰과 대조 → 남의 이름으로 보낼 수 없고, 흔적이 남는다
-      //   - hasOnly 화이트리스트 → 스키마 밖 필드 주입 차단
-      // 지금 클라이언트 발신은 superAdmin 화면뿐이라 기능 영향은 없다. (주간활동 6555cea)
-      allow create: if isSuperAdmin()
-                    || (isSignedIn()
-                        && request.resource.data.keys().hasAll(['targetUid', 'senderUid'])
-                        && request.resource.data.targetUid is string
-                        && request.resource.data.senderUid == request.auth.uid
-                        && request.resource.data.organizationId == userOrgId()
-                        && notificationTargetInMyOrg()
-                        && request.resource.data.keys().hasOnly([
-                             'targetUid', 'organizationId', 'senderUid', 'senderName',
-                             'type', 'title', 'message', 'link', 'read', 'createdAt', 'updatedAt'
-                           ]));
+      // 예전에는 같은 기관 멤버에게도 열려 있었다(수신자 동일 기관·senderUid 고정·필드 화이트리스트).
+      // 그래도 type·title·message 는 자유라, 직원이 관리자에게 type:'feedback_reply' 로 '운영팀 답변'처럼
+      // 보이는 알림을 꾸며 마크다운 링크(보이는 글자는 진짜 앱 주소, 실제 주소는 낚시 페이지)를 누르게 할 수
+      // 있었다 — 알림 화면은 보낸 사람을 보여 주지 않는다(2026-12 보안 점검). 쓰는 사람이 없는 경로라 닫는다.
+      // 기관 안 공지는 sendAdminNotice 콜러블(서버가 발신자 이름을 붙인다)을 쓴다.
+      allow create: if isSuperAdmin();
       allow update: if resource.data.targetUid == request.auth.uid
                     && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'updatedAt']);
       allow delete: if resource.data.targetUid == request.auth.uid || isSuperAdmin();

@@ -5,6 +5,32 @@ import { captureError } from '../lib/sentry';
 import { withSentry } from '../lib/sentryLazy';
 
 /**
+ * Sentry 로 보낼 파싱 오류 요약 — 필드 경로·오류 종류만 담는다.
+ *
+ * ⚠️ 문서 원문(rawData·input)은 보내지 않는다(2026-12 보안 점검). 형식이 어긋난 이용자 문서의
+ * 생년월일·장애 정보·메모가 그대로 외부 오류 수집 서비스에 쌓였다. 원인을 찾을 때는
+ * 문서 경로(docId·path)로 콘솔에서 직접 연다.
+ */
+export function summarizeZodIssues(error: unknown): { path: string; code: string; message: string }[] {
+    const issues = (error as { issues?: unknown })?.issues;
+    if (!Array.isArray(issues)) return [];
+    return issues.slice(0, 20).map((issue: { path?: unknown; code?: unknown; message?: unknown }) => ({
+        path: Array.isArray(issue.path) ? issue.path.join('.') : '',
+        code: String(issue.code ?? ''),
+        message: String(issue.message ?? '').slice(0, 200),
+    }));
+}
+
+/** 입력값의 모양만 — 원문 대신 필드 이름 목록 */
+function describeShape(input: unknown): { type: string; keys?: string[] } {
+    const type = Object.prototype.toString.call(input);
+    if (input && typeof input === 'object' && !Array.isArray(input)) {
+        return { type, keys: Object.keys(input as Record<string, unknown>).slice(0, 50) };
+    }
+    return { type };
+}
+
+/**
  * Zod `.catch()` 시 발생하는 에러를 로깅(Sentry)하고 폴백값을 반환하는 유틸리티
  */
 export function withCatchLog<T>(fallbackValue: T): (ctx: { error: unknown; input: unknown }) => T {
@@ -20,15 +46,19 @@ export function withCatchLog<T>(fallbackValue: T): (ctx: { error: unknown; input
         }
         
         const errorMsg = `[Zod Catch Fallback] Parsing failed for type ${typeStr}`;
-        console.warn(errorMsg, ctx?.error, 'Input:', ctx?.input);
-        
+        // 콘솔 로그도 Sentry 이동 기록(breadcrumb)으로 올라가므로 원문은 개발 환경에서만 찍는다
+        if (import.meta.env.DEV) {
+            console.warn(errorMsg, ctx?.error, 'Input:', ctx?.input);
+        } else {
+            console.warn(errorMsg);
+        }
+
         // Sentry를 직접 호출하여 토스트 알림을 띄우지 않고, 레벨을 warning으로 설정
         withSentry(Sentry => Sentry.captureMessage(errorMsg, {
             level: 'warning',
             extra: {
-                input: ctx?.input,
-                fallbackValue,
-                zodError: ctx?.error && typeof (ctx.error as Record<string, unknown>).format === 'function' ? (ctx.error as z.ZodError).format() : ctx?.error
+                inputShape: describeShape(ctx?.input),
+                issues: summarizeZodIssues(ctx?.error),
             }
         }));
         
@@ -77,8 +107,8 @@ export function createZodConverter<T extends z.ZodTypeAny>(schema: T): Firestore
                 captureError(new Error(errorMsg), {
                     docId: snapshot.id,
                     path: snapshot.ref.path,
-                    errors: parsed.error.format(),
-                    rawData: data,
+                    issues: summarizeZodIssues(parsed.error),
+                    fields: Object.keys(data).slice(0, 50),
                 });
                 return { ...data, id: snapshot.id } as z.infer<T> & { id: string };
             }
@@ -113,8 +143,8 @@ export function fromFirestore<T extends z.ZodTypeAny>(
         
         captureError(new Error(errorMsg), {
             docId: id,
-            errors: parsed.error.format(),
-            rawData: data,
+            issues: summarizeZodIssues(parsed.error),
+            fields: Object.keys((data ?? {}) as Record<string, unknown>).slice(0, 50),
         });
         
         // 크래시 방지를 위해 파싱되지 않은 원본에 id만 병합하여 반환

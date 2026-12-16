@@ -1,18 +1,20 @@
 /**
  * askAI — FAQ 기반 AI 도우미 callable 단위 테스트.
  *
- * Gemini SDK·레이트리밋을 목킹해 실제 호출 없이 CI 에서 실행된다.
+ * AI 창구(utils/aiClient)·레이트리밋을 목킹해 실제 호출 없이 CI 에서 실행된다.
+ * Claude→Gemini 대체 동작 자체는 aiClient.test.ts 가 고정한다.
  *
  * 고정하는 보장:
  *  - 로그인 필수, 질문은 1~500자
- *  - 레이트리밋(uid 당 1분 5회)을 Gemini 호출 **전에** 검사 — 비용 남용 차단
- *  - 빈 응답이면 안내 문구, Gemini 오류는 원문 없이 internal
+ *  - 레이트리밋(uid 당 1분 5회)을 AI 호출 **전에** 검사 — 비용 남용 차단
+ *  - Haiku 작업(askAI)으로, 규칙·FAQ 는 system(캐시), 질문은 본문으로 보낸다
+ *  - 빈 응답이면 안내 문구, AI 오류는 원문 없이 internal
  */
 const mockGenerate = jest.fn();
-jest.mock("@google/genai", () => ({
-    GoogleGenAI: jest.fn().mockImplementation(() => ({ models: { generateContent: (...a: unknown[]) => mockGenerate(...a) } })),
+jest.mock("../utils/aiClient", () => ({ generateAiText: (...a: unknown[]) => mockGenerate(...a) }));
+jest.mock("firebase-functions/params", () => ({
+    defineSecret: (name: string) => ({ value: () => (name === "ANTHROPIC_API_KEY" ? "anthropic-key" : "gemini-key") }),
 }));
-jest.mock("firebase-functions/params", () => ({ defineSecret: () => ({ value: () => "gemini-key" }) }));
 const mockRateLimit = jest.fn();
 jest.mock("../utils/rateLimit", () => ({ checkRateLimitByUid: (...a: unknown[]) => mockRateLimit(...a) }));
 jest.mock("../utils/faqData", () => ({ buildFaqPromptText: () => "[FAQ 목록]" }));
@@ -24,14 +26,14 @@ import { askAI } from "../api/askAI";
 const testEnv = fft({ projectId: "demo-vehicle-log" });
 const wrapped = testEnv.wrap(askAI);
 const call = (question: unknown) => wrapped({ data: { question }, auth: { uid: "u1", token: {} } } as never);
-const prompt = () => mockGenerate.mock.calls[0][0].contents[0].parts[0].text as string;
+const aiReq = () => mockGenerate.mock.calls[0][0];
 
 describe("askAI", () => {
     afterAll(() => testEnv.cleanup());
     beforeEach(() => {
         jest.clearAllMocks();
         mockRateLimit.mockResolvedValue(undefined);
-        mockGenerate.mockResolvedValue({ text: "  앱은 홈 화면에 추가해 사용합니다.  " });
+        mockGenerate.mockResolvedValue({ text: "  앱은 홈 화면에 추가해 사용합니다.  ", provider: "claude", model: "claude-haiku-5-5" });
         jest.spyOn(console, "error").mockImplementation(() => undefined);
     });
 
@@ -58,7 +60,7 @@ describe("askAI", () => {
         expect(mockRateLimit).toHaveBeenCalledWith("askAI", "u1", 5, 60);
     });
 
-    it("레이트리밋에 걸리면 Gemini 를 호출하지 않고 그대로 전달한다", async () => {
+    it("레이트리밋에 걸리면 AI 를 호출하지 않고 그대로 전달한다", async () => {
         mockRateLimit.mockRejectedValue(new HttpsError("resource-exhausted", "요청이 너무 많습니다."));
         await expect(call("설치 방법")).rejects.toMatchObject({ code: "resource-exhausted" });
         expect(mockGenerate).not.toHaveBeenCalled();
@@ -68,18 +70,21 @@ describe("askAI", () => {
         const result = await call("  설치 방법  ");
 
         expect(result).toEqual({ answer: "앱은 홈 화면에 추가해 사용합니다." });
-        expect(prompt()).toContain("[FAQ 목록]");
-        expect(prompt()).toContain('"설치 방법"');
-        expect(mockGenerate.mock.calls[0][0].config).toMatchObject({ maxOutputTokens: 500 });
+        expect(aiReq().task).toBe("askAI");
+        expect(aiReq().system).toContain("[FAQ 목록]");
+        expect(aiReq().system).not.toContain("설치 방법"); // 질문이 system 에 섞이면 캐시가 매번 깨진다
+        expect(aiReq().content).toEqual([{ type: "text", text: expect.stringContaining('"설치 방법"') }]);
+        expect(aiReq().gemini).toMatchObject({ maxOutputTokens: 500 });
+        expect(mockGenerate.mock.calls[0][1]).toEqual({ anthropic: "anthropic-key", gemini: "gemini-key" });
     });
 
     it("빈 응답이면 건의하기 안내 문구를 돌려준다", async () => {
-        mockGenerate.mockResolvedValue({ text: "" });
+        mockGenerate.mockResolvedValue({ text: "", provider: "gemini", model: "gemini-3.1-flash-lite" });
         const result = await call("질문");
         expect(result.answer).toContain("건의하기");
     });
 
-    it("Gemini 오류는 원문을 노출하지 않고 internal 로 감싼다", async () => {
+    it("AI 오류는 원문을 노출하지 않고 internal 로 감싼다", async () => {
         mockGenerate.mockRejectedValue(new Error("API key invalid: AIza-secret"));
         const err = await call("질문").catch((e: Error) => e);
         expect(err).toMatchObject({ code: "internal" });

@@ -2,6 +2,17 @@ import * as logger from "firebase-functions/logger";
 
 const DISCORD_WEBHOOK_URL = process.env.DISCORD_WEBHOOK_URL || "";
 
+/**
+ * 사용자가 쓴 글을 Discord 메시지에 넣기 전에 마크다운·멘션 문자를 무력화한다.
+ * 기관 신청자·건의 작성자가 `[신청 관리로 이동](https://가짜주소)` 같은 글을 쓰면 운영 채널에
+ * 진짜 관리자 링크 옆에 위장 링크가 보였다(2026-12 보안 점검). 링크 문법 `[]`, 강조 `*_~`,
+ * 코드 `` ` ``, 인용 `>`, 스포일러 `|`, 제목 `#` 앞에 역슬래시를 붙인다(Discord 화면에는 원래 글자로
+ * 보인다). 멘션은 sendDiscordAlert 의 allowed_mentions 로 막는다.
+ */
+export function escapeDiscordMarkdown(text: string): string {
+    return String(text ?? "").replace(/([\\`*_~|>[\]#])/g, "\\$1");
+}
+
 export interface DiscordAlertOptions {
     title: string;
     description: string;
@@ -32,6 +43,8 @@ export async function sendDiscordAlert({
                 "Content-Type": "application/json",
             },
             body: JSON.stringify({
+                // 어떤 경우에도 @everyone·역할·사용자 멘션이 울리지 않게 한다
+                allowed_mentions: { parse: [] },
                 embeds: [
                     {
                         title,

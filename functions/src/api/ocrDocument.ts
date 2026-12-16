@@ -1,14 +1,15 @@
 /**
- * ocrDocument — 비영리 증빙 서류 OCR (Gemini API)
+ * ocrDocument — 비영리 증빙 서류 OCR (Claude Opus → 실패 시 Gemini, utils/aiClient.ts)
  */
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { getFirestore } from "firebase-admin/firestore";
-import { defineSecret } from "firebase-functions/params";
 import { checkRateLimitByUid } from "../utils/rateLimit";
 import { RATE_LIMITS, MAX_BASE64_SIZE } from "../utils/constants";
 import { analyzeOrgDocument, downloadFileAsBase64 } from "../utils/orgDocumentOcr";
+import { ANTHROPIC_API_KEY, GEMINI_API_KEY, aiKeys } from "../utils/secretParams";
 
-const geminiApiKey = defineSecret("GEMINI_API_KEY");
+/** AI 로 넘겨도 되는 파일 형식 — 증빙서류는 이미지·PDF 뿐이다(submitOrgApplication 과 같은 목록). */
+const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 /**
  * storagePath 다운로드 인가 검증.
@@ -52,15 +53,22 @@ export const ocrDocument = onCall(
         enforceAppCheck: true,
         minInstances: 0, // 상시 워밍 512MiB 인스턴스가 Cloud Run 비용 1위였음(2026-06-27 제거). 재도입 금지.
         concurrency: 5,
-        secrets: [geminiApiKey],
+        secrets: [ANTHROPIC_API_KEY, GEMINI_API_KEY],
     },
     async (request) => {
         if (!request.auth) {
             throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
         }
+        // 이 콜러블을 부르는 화면은 superAdmin 의 신청 서류 재분석뿐이다(useOrgApplications).
+        // 예전에는 로그인만 확인해, 아무 구글 계정이나 임의 형식·최대 7MB 데이터를 AI 로 넘겨
+        // AI 비용을 키울 수 있었다(2026-12 보안 점검). 기관 신청 OCR 은 submitOrgApplication·
+        // autoApproveOrgApplication 이 서버 안에서 직접 하므로 이 함수를 거치지 않는다.
+        if (request.auth.token.role !== "superAdmin") {
+            throw new HttpsError("permission-denied", "서류 재분석은 플랫폼 관리자만 할 수 있습니다.");
+        }
 
-        // Rate Limiting: 사용자당 분당 3회
-        await checkRateLimitByUid("ocrDocument", request.auth.uid, RATE_LIMITS.ocrDocument.max, RATE_LIMITS.ocrDocument.windowSec);
+        // Rate Limiting: 사용자당 분당 3회 — 저장소 장애 때도 통과시키지 않는다(AI 비용 경로)
+        await checkRateLimitByUid("ocrDocument", request.auth.uid, RATE_LIMITS.ocrDocument.max, RATE_LIMITS.ocrDocument.windowSec, { failClosed: true });
 
         const { storagePath, imageBase64, mimeType, orgName } = request.data;
 
@@ -80,6 +88,9 @@ export const ocrDocument = onCall(
             if (imageBase64) {
                 base64Data = imageBase64;
                 fileMimeType = mimeType || "image/jpeg";
+                if (!ALLOWED_MIME_TYPES.has(fileMimeType)) {
+                    throw new HttpsError("invalid-argument", "지원하지 않는 파일 형식입니다.");
+                }
             } else {
                 // Admin SDK 다운로드는 Storage 규칙을 우회하므로 경로 인가를 먼저 검증한다.
                 await assertStoragePathAuthorized(
@@ -93,10 +104,11 @@ export const ocrDocument = onCall(
                 fileMimeType = downloaded.mimeType;
             }
 
-            const result = await analyzeOrgDocument(base64Data, fileMimeType, orgName, geminiApiKey.value());
+            const result = await analyzeOrgDocument(base64Data, fileMimeType, orgName, aiKeys());
 
             return result;
         } catch (error: unknown) {
+            if (error instanceof HttpsError) throw error;
             console.error("OCR 오류:", (error as Error).message);
             throw new HttpsError("internal", "서류 인식에 실패했습니다.");
         }

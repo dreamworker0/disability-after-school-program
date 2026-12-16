@@ -93,12 +93,19 @@ export default function OrgApplicationPage() {
                             />
                         </div>
                         <div>
-                            <label htmlFor={`${fieldId}-phone`} className="label">전화번호</label>
+                            <label htmlFor={`${fieldId}-phone`} className="label">휴대폰 번호 <span className="text-red-500">*</span></label>
                             <input
                                 id={`${fieldId}-phone`}
                                 type="tel" name="applicantPhone" value={form.applicantPhone}
-                                onChange={handlePhoneChange} className="input" placeholder="010-0000-0000"
+                                onChange={handlePhoneChange} className="input" placeholder="010-0000-0000" required
+                                inputMode="numeric" autoComplete="tel"
+                                aria-describedby={`${fieldId}-phone-help`}
                             />
+                            {/* 승인되면 초대 코드가 이 번호로 카카오 알림톡으로 간다(sendApprovalSideEffects·수동 승인 알림톡).
+                                유선 번호로는 받지 못하므로 휴대폰 번호만 받는다 — 클라이언트·서버 모두 isMobilePhoneNumber 규칙으로 검사. */}
+                            <p id={`${fieldId}-phone-help`} className="text-xs text-surface-500 dark:text-surface-400 mt-1">
+                                승인되면 초대 코드를 카카오톡으로 보내 드립니다. 카카오톡을 쓰는 휴대폰 번호를 적어 주세요.
+                            </p>
                         </div>
                     </div>
 

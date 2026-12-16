@@ -6,7 +6,7 @@
  *
  * Firestore 접근이 실패했을 때 기본 동작은 **통과**(fail-open)다 — 레이트리밋 저장소 장애가
  * 곧 기능 전면 중단이 되지 않게 하는 의도된 선택이다. 다만 그 트레이드오프가 성립하지 않는
- * 엔드포인트가 있다: **호출 한 번이 곧 돈**인 곳(Gemini OCR·AI, 비인증 기관 신청)에서는
+ * 엔드포인트가 있다: **호출 한 번이 곧 돈**인 곳(AI 서류 판독·답변, 비인증 기관 신청)에서는
  * 리밋이 꺼진 창이 곧 비용 남용 창이다. 그런 호출부는 `{ failClosed: true }` 로 거부를 택한다.
  */
 import { getFirestore, FieldValue } from "firebase-admin/firestore";

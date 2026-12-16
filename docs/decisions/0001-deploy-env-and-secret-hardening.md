@@ -19,7 +19,7 @@
 1. **`.env` 핵심 키 검증 스텝** — `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_PROJECT_ID`,
    `VITE_FIREBASE_APP_ID`, `ALIMTALK_PROXY_URL` 가 비어 있으면 **빌드 전에 즉시 `exit 1`**.
 2. **백엔드 `.env` 생성 시 Secret Manager 키 제외** — `ENV_FILE` 내용과 무관하게
-   `TOSS_SECRET_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN` 를 항상 `grep -v` 로 걸러
+   `TOSS_SECRET_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN` 를 항상 `grep -v` 로 걸러
    `functions/.env` 를 만든다.
 
 ## 현재 상태

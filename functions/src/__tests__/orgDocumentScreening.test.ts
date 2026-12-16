@@ -7,7 +7,9 @@
  */
 import type { OcrResult } from "../utils/orgDocumentOcr";
 import {
+    autoApprovalBlocker,
     isNonProfitDocument,
+    isValidBusinessNumber,
     nonProfitScore,
     screenOrgDocument,
     shouldBlockApplication,
@@ -176,5 +178,41 @@ describe("nonProfitScore / isNonProfitDocument — 자동 승인 기준 회귀",
     it("주식회사는 음수 점수로 비영리가 아니다", () => {
         expect(nonProfitScore("123-81-45678", "주식회사 행복", "주식회사 행복")).toBeLessThan(0);
         expect(isNonProfitDocument("사업자등록증", "123-81-45678", "주식회사 행복", "주식회사 행복")).toBe(false);
+    });
+});
+
+describe("isValidBusinessNumber — 사업자등록번호·고유번호 검증숫자", () => {
+    it.each(["124-81-00998", "123-82-00008", "1238900007", "123 89 00007"])("%s 는 유효하다", (n) => {
+        expect(isValidBusinessNumber(n)).toBe(true);
+    });
+    it.each(["123-82-00000", "124-81-00999", "12-3456", "", null])("%s 는 무효다", (n) => {
+        expect(isValidBusinessNumber(n)).toBe(false);
+    });
+});
+
+describe("autoApprovalBlocker — 자동 승인 엄격 판정", () => {
+    const ocr = (patch: Partial<OcrResult> = {}): OcrResult => ({
+        documentType: "고유번호증", uniqueNumber: "123-82-00008", extractedName: "행복장애인복지관",
+        nameMatch: true, address: null, aiVerified: true, documentCategory: "고유번호증", entityType: "비영리",
+        ...patch,
+    } as OcrResult);
+
+    it("모든 조건을 만족하면 null", () => {
+        expect(autoApprovalBlocker(ocr(), "행복 장애인 복지관")).toBeNull();
+    });
+    it("신청명에 덧붙인 키워드는 점수에 들어가지 않는다", () => {
+        const forProfit = ocr({ documentType: "사업자등록증", documentCategory: "사업자등록증", uniqueNumber: "124-81-00998", extractedName: "(주)엑스" });
+        expect(autoApprovalBlocker(forProfit, "사회복지법인 사단법인 비영리 (주)엑스")).toBe("NAME_MISMATCH");
+        expect(autoApprovalBlocker(forProfit, "(주)엑스")).toBe("NOT_NONPROFIT_NUMBER");
+    });
+    it("검증숫자가 틀리면 INVALID_NUMBER", () => {
+        expect(autoApprovalBlocker(ocr({ uniqueNumber: "123-82-00000" }), "행복장애인복지관")).toBe("INVALID_NUMBER");
+    });
+    it("서류상 이름이 없으면 NO_NAME", () => {
+        expect(autoApprovalBlocker(ocr({ extractedName: null }), "행복장애인복지관")).toBe("NO_NAME");
+    });
+    it("사업자등록증은 서류상 이름만으로 센 비영리 점수가 모자라면 NOT_NONPROFIT_DOCUMENT", () => {
+        const doc = ocr({ documentType: "사업자등록증", documentCategory: "사업자등록증", uniqueNumber: "123-89-00007" });
+        expect(autoApprovalBlocker(doc, "행복장애인복지관")).toBe("NOT_NONPROFIT_DOCUMENT");
     });
 });

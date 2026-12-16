@@ -1,10 +1,19 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getAllFeedbacks, updateFeedback, deleteFeedback, getOrganization } from '../lib/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { z } from 'zod';
 import type { Feedback } from '../types';
 import { useToast } from './useToast';
 import { toast } from '../lib/toast';
 import { logger } from '../lib/logger';
+
+/**
+ * sendFeedbackReply 응답 — 공개 문의(비로그인)는 답변을 메일로 보내고 그 성공 여부를 emailSent 로 돌려준다.
+ * 로그인 사용자 건의는 emailSent 가 없다(알림함·푸시로 전달).
+ */
+const SendReplyResultSchema = z.object({
+    emailSent: z.boolean().optional().catch(undefined),
+});
 
 function getTime(fb: Feedback) {
     if (!fb.createdAt) return 0;
@@ -204,7 +213,9 @@ export default function useFeedbackManagement() {
         try {
             const fns = getFunctions(undefined, 'asia-northeast3');
             const fn = httpsCallable(fns, 'sendFeedbackReply');
-            await fn({ feedbackId, replyText });
+            const res = await fn({ feedbackId, replyText });
+            const parsed = SendReplyResultSchema.safeParse(res.data);
+            const emailSent = parsed.success ? parsed.data.emailSent : undefined;
             // 로컬 상태 즉시 업데이트
             setFeedbacks(prev =>
                 prev.map(f => f.id === feedbackId
@@ -212,7 +223,12 @@ export default function useFeedbackManagement() {
                     : f
                 )
             );
-            showToast('답변이 성공적으로 발송되었습니다.', 'success');
+            if (emailSent === false) {
+                // 답변은 저장됐지만 공개 문의자에게 닿지 않았다 — 운영자가 직접 연락해야 한다
+                showToast('답변은 저장했지만 문의자에게 메일을 보내지 못했습니다. 문의에 적힌 이메일로 직접 연락해 주세요.', 'warning');
+            } else {
+                showToast(emailSent ? '답변을 문의자 이메일로 발송했습니다.' : '답변이 성공적으로 발송되었습니다.', 'success');
+            }
         } catch (err) {
             logger.error('답변 발송 실패:', err);
         setReplyError('답변 발송에 실패했습니다. 다시 시도해주세요.');

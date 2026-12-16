@@ -7,6 +7,12 @@ function isSuperAdmin() {
   return request.auth != null && request.auth.token.get('role', '') == 'superAdmin';
 }
 
+// 기관 소속(관리자·직원) 또는 운영자 — 클레임이 없는 구글 계정은 제외
+function isOrgMemberOrSuperAdmin() {
+  return request.auth != null
+    && request.auth.token.get('role', '') in ['admin', 'employee', 'superAdmin'];
+}
+
 function isOrgAdmin(orgId) {
   return request.auth != null
     && request.auth.token.get('orgId', '') == orgId
@@ -34,22 +40,27 @@ service firebase.storage {
       allow write: if false;
     }
 
-    // OCR 인식 오류 신고 이미지 업로드 (본인 폴더만)
+    // OCR 인식 오류 신고 이미지 — 지금은 올리는 화면이 없다. 예전 파일 읽기만 남긴다.
+    // (2026-12 보안 점검: 쓰지 않는 업로드 경로가 파일 호스팅 통로로 열려 있었다)
     match /feedbacks/ocr-report/{userId}/{fileName} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
-      allow write: if request.auth != null
-                   && request.auth.uid == userId
-                   && request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow write: if false;
     }
 
-    // 일반 피드백 이미지 업로드 (본인 폴더만)
+    // 건의 첨부 이미지 (FeedbackForm.tsx — 본인 폴더, `{밀리초}_{0~2}.jpg`)
+    //
+    // 2026-12 보안 점검: 예전에는 로그인한 아무 구글 계정이 아무 이름으로 5MB 이미지를 끝없이
+    // 올리거나 덮어쓸 수 있었다. 이제는 기관 소속·운영자만, 화면이 쓰는 파일 이름 형식만,
+    // 새로 만들기만(덮어쓰기·삭제 불가) 허용한다. 건의에 붙지 않은 파일은
+    // cleanupOrphanFeedbackImages 가 매일 지운다.
     match /feedbacks/{userId}/{fileName} {
       allow read: if (request.auth != null && request.auth.uid == userId) || isSuperAdmin();
-      allow write: if request.auth != null
-                   && request.auth.uid == userId
-                   && request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      allow create: if isOrgMemberOrSuperAdmin()
+                    && resource == null
+                    && request.auth.uid == userId
+                    && fileName.matches('^[0-9]{13}_[0-2][.]jpg$')
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/(jpeg|png)');
     }
   }
 }

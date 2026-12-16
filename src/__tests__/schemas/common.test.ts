@@ -33,6 +33,19 @@ describe('schemas/common', () => {
       await vi.waitFor(() => expect(Sentry.captureMessage).toHaveBeenCalled());
     });
 
+    it('Sentry 에는 입력 원문 대신 모양·오류 경로만 보낸다 (2026-12 보안 점검)', async () => {
+      vi.mocked(Sentry.captureMessage).mockClear();
+      const schema = z.object({ birth: z.string() }).catch(withCatchLog({ birth: '' }));
+      schema.parse({ birth: 20100304, memo: '홍길동 발작 이력' });
+
+      await vi.waitFor(() => expect(Sentry.captureMessage).toHaveBeenCalled());
+      const sent = JSON.stringify(vi.mocked(Sentry.captureMessage).mock.calls[0]);
+      expect(sent).not.toContain('홍길동');
+      expect(sent).not.toContain('20100304');
+      expect(sent).toContain('"keys":["birth","memo"]');
+      expect(sent).toContain('"path":"birth"');
+    });
+
     it('should return the parsed value when validation succeeds', () => {
       const schema = z.string().catch(withCatchLog('default'));
       
@@ -82,6 +95,24 @@ describe('schemas/common', () => {
       // Fallback: returns the raw data but merged with id
       expect(result).toEqual({ id: 'doc-2', name: 'Bob', age: 'twenty' });
       expect(sentryLib.captureError).toHaveBeenCalled();
+    });
+
+    it('Sentry 에는 문서 원문을 보내지 않고 필드 경로·이름만 보낸다 (2026-12 보안 점검)', () => {
+      vi.mocked(sentryLib.captureError).mockClear();
+      const snapshot = {
+        id: 'doc-3',
+        ref: { path: 'beneficiaries/doc-3' },
+        data: () => ({ name: '홍길동', age: '2010-03-04 메모: 발작 이력' }),
+      } as unknown as import('firebase/firestore').QueryDocumentSnapshot;
+
+      converter.fromFirestore(snapshot);
+
+      const sent = JSON.stringify(vi.mocked(sentryLib.captureError).mock.calls[0]);
+      expect(sent).not.toContain('홍길동');
+      expect(sent).not.toContain('발작');
+      expect(sent).toContain('beneficiaries/doc-3');
+      expect(sent).toContain('"path":"age"');
+      expect(sent).toContain('"fields":["name","age"]');
     });
   });
 });

@@ -20,11 +20,6 @@ on:
   issue_comment:
     types: [created]
 
-# PR당 한 실행만 — 연타 시 이전 실행 취소
-concurrency:
-  group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
-
 jobs:
   review:
     # 봇/dependabot 제외. PR 이벤트는 드래프트 제외. 코멘트 이벤트는 PR의 `/` 명령일 때만.
@@ -35,6 +30,11 @@ jobs:
         (github.event_name == 'pull_request' && github.event.pull_request.draft == false) ||
         (github.event_name == 'issue_comment' && github.event.issue.pull_request != null && startsWith(github.event.comment.body, '/'))
       )
+    # PR당 한 실행만 — 연타 시 이전 실행 취소. workflow 단위가 아니라 job 단위로 둔다:
+    # workflow 단위면 `/` 명령이 아닌 댓글(예: Claude 봇 댓글)로 생긴 빈 실행이 진행 중인 리뷰를 취소한다.
+    concurrency:
+      group: gemini-review-${{ github.event.pull_request.number || github.event.issue.number }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -80,7 +80,7 @@ jobs:
             조직 격리 필드(orgId vs organizationId) 오용·교차 조직 접근,
             RBAC 이중 검증(UI만 막고 firestore.rules/서버 검증 누락),
             AI_RULES(Firestore/API 데이터의 bare schema.parse()·as 캐스팅, permission-denied 시 자동 signOut/리다이렉트),
-            .agent/rules/do-not-reintroduce.md(R1~R9) 위반,
+            .agent/rules/do-not-reintroduce.md(모든 R 항목) 위반,
             Cloud Functions 비용 설정(minInstances/memory)·발송(알림톡·메일) 자동 재시도,
             클라이언트-서버 계약 드리프트, onSnapshot 구독 해제 누락, localCache/monthCache 무효화 누락.
             실제 결함·회귀 위험 위주로, 사소한 스타일 지적은 생략.
