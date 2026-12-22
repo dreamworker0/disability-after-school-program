@@ -136,7 +136,7 @@ export const onItemCreated = onDocumentCreated(
 );
 ```
 
-> 트리거가 자기 문서를 다시 쓰는 경우 `syncSource` 플래그 또는 before/after 필드 비교로 무한 루프를 막는다 ([cloud-functions 룰 §3.3](../../rules/cloud-functions.md)).
+> 트리거가 자기 문서를 다시 쓰는 경우 before/after 필드 비교(실제로 바뀐 때만 쓰기)로 무한 루프를 막는다 ([cloud-functions 룰 §3.3](../../rules/cloud-functions.md)).
 
 ## index.ts 등록 절차
 
@@ -240,5 +240,5 @@ cd functions && npm run build
 firebase deploy --only functions
 
 # 로그 확인 (/logs 워크플로우 사용)
-firebase functions:log --limit 50
+firebase functions:log -n 50
 ```

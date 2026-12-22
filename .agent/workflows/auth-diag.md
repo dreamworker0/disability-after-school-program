@@ -59,4 +59,4 @@ description: 로컬 스토리지 및 IndexedDB를 분석하여 Firebase Auth 토
 1. **토큰이 만료되었는데도 앱이 에러를 뿜으며 리다이렉트를 반복하는가?**
    -> `handle-firebase-auth-stability` 스킬에 따라 403 발생 시 `signOut()`을 즉시 호출하지 않고 토큰 갱신 시도 로직이 앱에 잘 적용되어 있는지 점검합니다.
 2. **App Check Debug 토큰이 없어서 데이터 페칭이 실패하는가?**
-   -> 로컬 개발 서버(`.env.development`)에 `VITE_FIREBASE_APPCHECK_DEBUG_TOKEN` 환경변수가 제대로 설정되어 있는지 확인하고 주입하도록 안내합니다.
+   -> 로컬 개발 서버(`.env.local`)에 `VITE_APPCHECK_DEBUG_TOKEN` 환경변수가 제대로 설정되어 있는지 확인하고 주입하도록 안내합니다.

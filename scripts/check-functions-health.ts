@@ -1,74 +1,52 @@
 #!/usr/bin/env node
 /**
  * Cloud Functions 상태 리포트 스크립트
- * Firebase CLI를 통해 최근 로그를 분석하여 에러/경고 빈도를 출력합니다.
- * 실행: node scripts/check-functions-health.js
+ * Firebase CLI 로 최근 로그를 받아 심각도별·함수별 빈도를 출력합니다. (모든 함수 대상)
+ * 실행: npm run health
+ *
+ * 로그 조회 자체가 실패하면 종료 코드 1 — 점검을 못 했는데 정상처럼 보이지 않게 한다.
  */
 import { execSync } from 'child_process';
+import { summarizeFunctionLogs } from './lib/functionsHealth';
 
-const FUNCTIONS = [
-    'ocrDocument', 'autoVerifyDocument',
-    'holidayProxy', 'syncHolidaysScheduled',
-    'backupFirestore', 'autoPurgeOrgs',
-    'sendAdminNotice', 'cleanupRateLimits',
-];
+const LINES = 200;
 
 console.log('📊 Cloud Functions 상태 리포트');
 console.log('═'.repeat(50));
-console.log(`검사 대상: ${FUNCTIONS.length}개 함수\n`);
 
 try {
-    // 최근 100줄 로그 가져오기
-    const logs = execSync(
-        'npx firebase-tools functions:log --limit 100',
-        // stderr 는 셸 리다이렉트(2>/dev/null — Windows cmd 에서 실패) 대신 stdio 로 버린다
-        { encoding: 'utf-8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }
-    );
+    const output = execSync(`npx firebase-tools functions:log -n ${LINES}`, {
+        encoding: 'utf-8',
+        // 처음 실행하면 npx 가 CLI 를 내려받느라 오래 걸린다
+        timeout: 120_000,
+        maxBuffer: 50 * 1024 * 1024,
+    });
 
-    const lines = logs.split('\n').filter(Boolean);
-
-    let errorCount = 0;
-    let warningCount = 0;
-    const errorFunctions: Record<string, number> = {};
-
-    for (const line of lines) {
-        const lower = line.toLowerCase();
-        if (lower.includes('error') || lower.includes('failed') || lower.includes('exception')) {
-            errorCount++;
-            // 함수명 추출 시도
-            for (const fn of FUNCTIONS) {
-                if (line.includes(fn)) {
-                    errorFunctions[fn] = (errorFunctions[fn] || 0) + 1;
-                    break;
-                }
-            }
-        } else if (lower.includes('warning') || lower.includes('warn')) {
-            warningCount++;
-        }
+    const { entries, errors, warnings, errorsByFunction } = summarizeFunctionLogs(output);
+    if (entries === 0) {
+        throw new Error('로그를 한 건도 읽지 못했습니다 (CLI 출력 형식이 바뀌었을 수 있음)');
     }
 
-    console.log(`전체 로그 라인: ${lines.length}`);
-    console.log(`   🔴 에러: ${errorCount}`);
-    console.log(`   🟡 경고: ${warningCount}`);
+    console.log(`최근 로그: ${entries}건`);
+    console.log(`   🔴 에러: ${errors}`);
+    console.log(`   🟡 경고: ${warnings}`);
 
-    if (Object.keys(errorFunctions).length > 0) {
+    if (errorsByFunction.length > 0) {
         console.log('\n함수별 에러 빈도:');
-        for (const [fn, count] of Object.entries(errorFunctions).sort((a, b) => (b[1] as number) - (a[1] as number))) {
-            console.log(`   ${fn}: ${count}회`);
-        }
+        for (const [name, count] of errorsByFunction) console.log(`   ${name}: ${count}회`);
     }
 
     console.log('\n' + '═'.repeat(50));
-    if (errorCount === 0) {
+    if (errors === 0) {
         console.log('✅ 최근 로그에 에러 없음');
-    } else if (errorCount <= 5) {
-        console.log(`⚠️  소수 에러 발견 (${errorCount}회). 모니터링을 계속하세요.`);
+    } else if (errors <= 5) {
+        console.log(`⚠️  소수 에러 발견 (${errors}회). 모니터링을 계속하세요.`);
     } else {
-        console.log(`🚨 에러 빈도 높음 (${errorCount}회)! 점검이 필요합니다.`);
+        console.log(`🚨 에러 빈도 높음 (${errors}회)! 점검이 필요합니다.`);
     }
 } catch (err: unknown) {
     console.log('⚠️  로그 조회 실패 — Firebase CLI 인증 또는 네트워크 확인 필요');
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    console.log(`   상세: ${errorMessage.slice(0, 100)}`);
+    console.log(`   상세: ${(err instanceof Error ? err.message : String(err)).slice(0, 300)}`);
     console.log('\n💡 팁: "firebase login" 실행 후 다시 시도하세요.');
+    process.exitCode = 1;
 }

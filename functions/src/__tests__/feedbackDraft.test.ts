@@ -91,7 +91,7 @@ const aiJson = (patch: Doc = {}) => ({
 });
 
 async function fireCreate(data: Doc) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     await (generateFeedbackDraft as any).run({
         data: { data: () => data, ref: { update: (p: Doc) => mockUpdate("feedbacks", "fb-1", p) } },
         params: { feedbackId: "fb-1" },

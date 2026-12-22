@@ -7,7 +7,7 @@ description: Zod 스키마 신규 작성부터 Firestore/외부 API 데이터의
 
 Firestore/외부 API 데이터를 화면에 바인딩하는 모든 경로에 적용되는 단일 Zod 가이드다. 근거 룰은 [AI_RULES.md Rule 1](../../../AI_RULES.md): **`as` 단언 바인딩 금지, 에러 처리 없는 `schema.parse()` 금지.** 파싱이 실패해도 렌더링은 죽지 않아야 한다 — `safeParse()` 또는 스키마 자체의 `.catch()` 폴백으로 항상 렌더링 가능한 값을 반환한다.
 
-> 구(舊) `add-zod-validation` 스킬은 이 문서로 통합되어 `_archive/`로 이동했다. bare `parse()` 예시를 따라 하지 말 것.
+> 구(舊) `add-zod-validation` 스킬은 이 문서로 통합되고 삭제됐다. bare `parse()` 예시를 따라 하지 말 것.
 
 ---
 

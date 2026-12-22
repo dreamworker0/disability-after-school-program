@@ -19,6 +19,7 @@ npm install && npm run prepare
 ```
 npm run type-check
 npm run check:agent-docs
+npm run check:functions-shared
 npx lint-staged
 ```
 
@@ -38,7 +39,7 @@ npx lint-staged
 ## 동작 방식
 
 - `git commit` 시 → Husky가 `.husky/pre-commit` 실행
-- type-check(전체) → check:agent-docs(에이전트 문서 동기화) → lint-staged(스테이징 파일만 ESLint + 관련 테스트)
+- type-check(전체) → check:agent-docs(에이전트 문서 동기화) → check:functions-shared(functions 복사본 일치) → lint-staged(스테이징 파일만 ESLint + 관련 테스트)
 - 어느 하나라도 실패하면 커밋 차단 — **`--no-verify`로 건너뛰지 말고 원인을 고친다**
 
 ## 주의사항

@@ -15,14 +15,14 @@ git ls-files src/hooks               # 전체 훅 (도메인 폴더 포함)
 git ls-files 'src/hooks/**/use*'     # 도메인 하위 훅
 ```
 
-복잡한 기능은 도메인 폴더에 모여 있다: `monthlyActivityReport/`, `programManager/`,
-`serviceDashboard/`, `voucherVerification/`, `auth/`, `firestore/`.
+복잡한 기능은 도메인 폴더에 모여 있다: `activityPlan/`, `activityRecord/`, `auth/`,
+`employeeManager/`, `firestore/`, `monthlyActivityReport/`, `programManager/`, `serviceDashboard/`.
 
 대표 예시(역할 감 잡기용):
 - 전역 Context: `useAuth`(인증·사용자), `useToast`(알림)
 - CRUD: `useBeneficiaryManager`(이용자), `useEmployeeManager`(직원)
-- 폼: `useActivityPlanForm`, `useActivityRecordForm`, `useOrgApplication`
-- 데이터: `useTodayDashboard`, `useAnalytics`, `useMonthlyReport`
+- 폼: `useActivityRecordModal`, `useOrgApplication`
+- 데이터: `useTodayDashboard`, `useAnalyticsDashboard`, `useMonthlyActivityReport`
 - 유틸: `useRetry`(재시도), `useBackButton`, `useForceLightMode`, `useOrientationLock`
 
 유형별 분류는 아래 "훅 유형" 표 참고.
@@ -94,8 +94,8 @@ export default function useNewFeature() {
 
 | 패턴 | 설명 | 예시 |
 |------|------|------|
-| **데이터 훅** | Firestore 데이터 조회·가공 | `useTodayDashboard`, `useAnalytics` |
-| **폼 훅** | 폼 상태·유효성검사·제출 로직 | `useActivityPlanForm`, `useOrgApplication` |
+| **데이터 훅** | Firestore 데이터 조회·가공 | `useTodayDashboard`, `useAnalyticsDashboard` |
+| **폼 훅** | 폼 상태·유효성검사·제출 로직 | `useActivityRecordModal`, `useOrgApplication` |
 | **CRUD 훅** | 목록 조회 + 생성·수정·삭제 핸들러 | `useBeneficiaryManager`, `useEmployeeManager` |
 | **Context 훅** | 전역 상태 제공 (Provider 필요) | `useAuth`, `useToast` |
 | **유틸 훅** | 브라우저/UI 관련 기능 | `useBackButton`, `useForceLightMode`, `useOrientationLock` |

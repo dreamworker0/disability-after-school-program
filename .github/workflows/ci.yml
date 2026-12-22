@@ -85,6 +85,8 @@ jobs:
       # ── Firestore Rules 테스트 (멀티테넌트 격리의 유일한 자동 검증) ──
       # 이건 코드 변경마다 검증할 가치가 커서 PR 단계에도 유지
       # firebase-tools 15.x는 Java 21 미만을 지원하지 않는다 (17이면 에뮬레이터 기동 실패)
+      # 버전은 ci.yml·deploy.yml 모두 고정한다. 고정하지 않으면 새 메이저가 나오는 날 CI 가 깨진다
+      # (2026-12-17: 16.x 가 Java 25 를 요구해 에뮬레이터 단계 전부 실패). 16 으로 올릴 때는 java-version 도 25 로.
       - name: Setup Java (Firebase emulator)
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v5
         with:
@@ -101,7 +103,7 @@ jobs:
       # npm run test:rules 를 경유한다. vitest 를 직접 호출하면 셸별 인자 파싱 차이로 리눅스에서
       # rules 대신 단위 테스트 전체를 중복 실행하고도 통과하는 false-green 이 된다.
       - name: Firestore Rules tests (emulator)
-        run: npx firebase-tools emulators:exec --only firestore,storage "npm run test:rules"
+        run: npx firebase-tools@15.40.0 emulators:exec --only firestore,storage "npm run test:rules"
 
       # ── Functions 에뮬레이터 통합 테스트 ──
       # `npm test`(위 Functions unit tests)는 *.emulator.test.ts 를 제외한다. 이 단계가 없으면
@@ -109,7 +111,7 @@ jobs:
       # 기관 영구삭제(purgeOrganizationData) 등 실제 Firestore/Auth 동작을 보는 8개 스위트가 CI 에서 한 번도
       # 돌지 않았다. 테스트가 쓰는 프로젝트 ID(demo-vehicle-log)·포트(8080/9099)는 emulator.setup.ts 기준.
       - name: Functions emulator integration tests
-        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-vehicle-log "cd functions && npm run test:emulator"
+        run: npx firebase-tools@15.40.0 emulators:exec --only auth,firestore --project demo-vehicle-log "cd functions && npm run test:emulator"
 
       # ══════════════════════════════════════════════════════════════
       # 아래부터는 master push(=머지 완료 시점)에서만 실행.
@@ -146,7 +148,7 @@ jobs:
       # npm run test:e2e:emulator 스크립트와 동일한 인자.
       - name: Authed E2E (emulator)
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
+        run: npx firebase-tools@15.40.0 emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
         env:
           CI: true
 
@@ -243,6 +245,6 @@ jobs:
       # 호스티드는 매번 새 VM 이라 에뮬레이터 포트를 다른 리포와 공유하지 않으므로 flock 이 필요 없다.
       - name: Authed E2E (emulator)
         if: steps.paths.outputs.run == 'true'
-        run: npx firebase-tools emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
+        run: npx firebase-tools@15.40.0 emulators:exec --only auth,firestore --project demo-e2e-disability "npx playwright test --config playwright.emulator.config.ts"
         env:
           CI: true

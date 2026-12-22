@@ -84,7 +84,7 @@ Every org-scoped Firestore doc carries an org-isolation field — but the **fiel
 ### Cloud Functions (`functions/src/`)
 TypeScript ESM, `firebase-functions` v7 (2nd gen). Layout: `api/` (callable/HTTP), `triggers/` (Firestore triggers), `scheduler/` (scheduled), `utils/` (shared helpers, e.g. `sendNotification.ts`, `notifyNewApplication.ts`), `caching/`, `scripts/` (one-shot ops). `index.ts` only re-exports — keep business logic in dedicated modules.
 
-Standard config: `region: "asia-northeast3"`, `cors: true` for HTTP, `timeZone: "Asia/Seoul"` + `retryCount: 0` for schedules. Bump `memory`/`timeoutSeconds` only for OCR/AI (512MiB/120s) or backup (1GiB/540s). For triggers that may rewrite their own doc, gate with a `syncSource` flag or before/after field comparison to avoid loops. For race-prone writes (e.g. duplicate reservations, mileage counters), use `db.runTransaction` and re-read inside the transaction.
+Standard config: `region: "asia-northeast3"`, `cors: true` for HTTP, `timeZone: "Asia/Seoul"` + `retryCount: 0` for schedules. Bump `memory`/`timeoutSeconds` only for OCR/AI (512MiB/120s) or backup (1GiB/540s). For triggers that may rewrite their own doc, gate with a before/after field comparison to avoid loops. For race-prone writes (e.g. duplicate reservations, mileage counters), use `db.runTransaction` and re-read inside the transaction.
 
 Alimtalk: Kakao messages go through a Cafe24 PHP proxy → Aligo. Requires `ALIMTALK_PROXY_URL`, `ALIMTALK_PROXY_TOKEN`, `X-API-Token` header; template body must match the registered Aligo template character-for-character (LF newlines).
 

@@ -127,7 +127,7 @@ jobs:
       - name: Create .env files
         run: |
           echo "${{ secrets.ENV_FILE_STAGING }}" > .env
-          echo "${{ secrets.ENV_FILE_STAGING }}" | grep -vE '^(TOSS_SECRET_KEY|GEMINI_API_KEY)=' > functions/.env
+          echo "${{ secrets.ENV_FILE_STAGING }}" | grep -vE '^(TOSS_SECRET_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|GMAIL_APP_PASSWORD|ALIMTALK_PROXY_TOKEN)=' > functions/.env
 
       - name: Build
         run: npm run build
@@ -183,6 +183,6 @@ master ──────────────────► 프로덕션 �
 ## 5. 주의사항
 
 - ⚠️ 스테이징 프로젝트의 **보안 규칙(firestore.rules, storage.rules)**은 프로덕션과 동일하게 유지해야 합니다.
-- ⚠️ Secret Manager 키(TOSS_SECRET_KEY, GEMINI_API_KEY 등)는 스테이징 프로젝트에도 별도 등록이 필요합니다.
+- ⚠️ Secret Manager 키(TOSS_SECRET_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY 등)는 스테이징 프로젝트에도 별도 등록이 필요합니다.
 - ⚠️ 알림톡(Cafe24 프록시) 등 외부 서비스의 스테이징 엔드포인트가 있다면 별도 설정해야 합니다.
 - ✅ 스테이징 환경에서 `VITE_ENVIRONMENT=staging` 플래그를 활용하여 UI에 환경 표시 배너를 추가하는 것을 권장합니다.

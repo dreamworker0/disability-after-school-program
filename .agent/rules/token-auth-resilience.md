@@ -20,11 +20,10 @@ description: Firebase Auth 토큰 만료 및 갱신, 세션 유지와 관련된 
 - `refreshTokenSilently(user)` — 실패를 `console.warn`으로 삼키는 fire-and-forget 버전. 초기 로드나 Claims 변경 감지 후 "최선 노력" 갱신에 사용.
 - `src/hooks/auth/useVisibilityTokenRefresh.ts`가 탭 활성화 시 토큰을 자동 갱신한다.
 
-## 3. 인증된 HTTP 요청 (authFetch)
+## 3. 인증된 백엔드 호출
 
-직접 `fetch` API를 통해 백엔드(예: Cloud Functions, 프록시)와 통신할 때는 반드시 인증 토큰을 헤더에 포함시켜야 한다.
-- 생 `fetch` 대신 `src/lib/authFetch.ts`에 정의된 래퍼 함수를 사용한다.
-- `authFetch` 내부에는 **[토큰 갱신 로직] → [헤더에 Bearer 주입] → [401 응답 시 에러 처리]** 가 구현되어 있다.
+- Cloud Functions 는 `httpsCallable` 로 부른다. SDK 가 인증 토큰을 자동으로 싣는다. 현재 `src/` 에는 백엔드를 생 `fetch` 로 부르는 곳이 없다.
+- HTTP 함수(`onRequest`)를 꼭 직접 불러야 하면 `Authorization: Bearer <ID 토큰>` 헤더를 넣고, 401 은 §2 로 토큰을 갱신해 한 번만 재시도한 뒤 §5 를 따른다.
 
 ## 4. 백엔드(Cloud Functions)의 타임아웃 방어
 

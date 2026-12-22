@@ -1,5 +1,3 @@
-// For more info, see https://github.com/storybookjs/eslint-plugin-storybook#configuration-flat-config-format
-import storybook from "eslint-plugin-storybook";
 
 import js from '@eslint/js'
 import globals from 'globals'
@@ -9,7 +7,7 @@ import tseslint from 'typescript-eslint'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
-export default defineConfig([globalIgnores(['dist', 'coverage', 'functions', 'ios', 'android', 'public', 'scripts/print-css-repro']), {
+export default defineConfig([globalIgnores(['dist', 'coverage', 'functions/lib', 'ios', 'android', 'public', 'scripts/print-css-repro']), {
   files: ['**/*.{js,jsx}'],
   extends: [
     js.configs.recommended,
@@ -108,6 +106,12 @@ export default defineConfig([globalIgnores(['dist', 'coverage', 'functions', 'io
     'react-hooks/set-state-in-effect': 'off',
   },
 }, {
+  // Cloud Functions(Node). 테스트는 Vitest 가 아니라 Jest 라 jest 전역도 쓴다.
+  files: ['functions/**/*.{ts,js}'],
+  languageOptions: {
+    globals: { ...globals.node, ...globals.jest },
+  },
+}, {
   files: ['scripts/**/*.js', '*.config.js', '*.config.ts'],
   languageOptions: {
     globals: globals.node,
@@ -148,4 +152,4 @@ export default defineConfig([globalIgnores(['dist', 'coverage', 'functions', 'io
     // 테스트 모킹(부분 픽스처·모듈 패스스루)에는 any 가 불가피하고 안전성 이득이 없어 허용.
     '@typescript-eslint/no-explicit-any': 'off',
   },
-}, ...storybook.configs["flat/recommended"]])
+}])

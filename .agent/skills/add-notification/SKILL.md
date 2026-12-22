@@ -16,7 +16,7 @@ description: 새 알림 유형을 추가하거나 알림 기능(앱 내 알림 +
 
 > ⚠️ 운영자(슈퍼관리자) 대상 알림은 별개 경로다 — 이메일/디스코드(`functions/src/utils/notifyNewApplication.ts`, `functions/src/utils/discord.ts`)를 쓰고, 카카오 알림톡은 [add-alimtalk-template](../add-alimtalk-template/SKILL.md)를 따른다. 이 스킬은 **앱 사용자 대상 인앱+푸시**만 다룬다.
 
-> 참고: 과거 `_archive/implement-fcm-push` 스킬의 유효 내용(onMessage 클린업, 만료 토큰 삭제, SW scope)은 이 문서에 흡수됐다. 아카이브 문서를 다시 참조하지 말 것.
+> 참고: 옛 `implement-fcm-push` 스킬의 유효 내용(onMessage 클린업, 만료 토큰 삭제, SW scope)은 이 문서에 흡수됐고, 원본은 삭제했다.
 
 ---
 
@@ -80,14 +80,14 @@ await createInAppNotification(
 
 > ⚠️ **조직 격리 필드가 `orgId`가 아니라 `organizationId`다.** 대부분의 컬렉션(`activityRecords` 등)은 `orgId`지만 `notifications`는 `organizations`/`users`처럼 `organizationId`를 쓴다 — 쿼리·rules 작성 전에 [.agent/rules/coding-conventions.md](../../rules/coding-conventions.md) §3.3 매핑을 확인할 것.
 
-`firestore.rules`의 `match /notifications/{notificationId}` (298행 부근, [firestore-rules](../../rules/firestore-rules.md) 참고):
+`firestore.rules`의 `match /notifications/{notificationId}` ([firestore-rules](../../rules/firestore-rules.md) 참고):
 
 - **read**: `resource.data.targetUid == request.auth.uid || isSuperAdmin()` — **수신자 본인만**. 조직 멤버라고 남의 알림을 못 읽는다.
-- **create**: superAdmin이거나, 로그인 + `targetUid` 존재 + `organizationId == userOrgId()` + `notificationTargetInMyOrg()` (수신자의 `users` 문서 `organizationId`가 발신자 기관과 같은지 `get()`으로 검증 — 교차 테넌트 알림 주입 차단, 없는 사용자는 fail-closed).
+- **create**: **superAdmin만**. 같은 기관 멤버에게도 열지 않는다 — 직원이 '운영팀 답변'처럼 보이는 알림을 꾸밀 수 있어 2026-12 보안 점검에서 닫았다 ([do-not-reintroduce **R17**](../../rules/do-not-reintroduce.md)). 기관 안 공지는 `sendAdminNotice` 콜러블, 그 밖의 알림은 Cloud Functions로 만든다.
 - **update**: 수신자 본인이 `read`·`updatedAt` 키만 변경 가능 (읽음 처리 전용).
 - **delete**: 수신자 본인 또는 superAdmin.
 
-Cloud Functions는 Admin SDK라 rules를 우회하지만, **문서 필드 형태는 위와 동일하게** 유지한다 (클라이언트 스키마 파싱·rules 정합성). 클라이언트에서 직접 생성하는 드문 경우(`createNotification` in `src/lib/firestore/notifications.ts`)는 위 create 조건을 만족해야 한다.
+Cloud Functions는 Admin SDK라 rules를 우회하지만, **문서 필드 형태는 위와 동일하게** 유지한다 (클라이언트 스키마 파싱·rules 정합성). 클라이언트의 `createNotification`(`src/lib/firestore/notifications.ts`)은 superAdmin 신청 관리 화면(`useOrgApplications`) 전용이다.
 
 읽기 파싱은 `src/types/notification.ts`의 `NotificationSchema`(모든 필드 `.catch` 폴백)로 한다 — 새 필드를 추가하면 스키마에도 `.catch`와 함께 추가 ([advanced-zod-error-handling](../advanced-zod-error-handling/SKILL.md)).
 

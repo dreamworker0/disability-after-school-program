@@ -79,7 +79,7 @@ description: 랜딩 페이지·FAQ·업데이트 소식(릴리스노트) 등 서
 
 ## 4. 배포 트리거 주의
 
-- **master push = 프로덕션 배포**다 (`deploy.yml`). 단 `paths-ignore: ['.github/**', '**.md']` — **`.md`만 바꾼 커밋은 배포를 건너뛴다.**
+- **master push = 프로덕션 배포**다 (`deploy.yml`). 단 **`.md`만 바꾼 커밋은 배포를 건너뛴다** (`gate` 잡).
 - 이 스킬이 다루는 파일(`faqData.ts`, `releaseNotes.ts`, `LandingPage.tsx`)은 전부 **코드(.ts/.tsx)라서 배포가 돈다.** "문서만 고쳤으니 배포 안 되겠지"라고 착각하지 말 것 — 콘텐츠 커밋도 일반 릴리스와 동일하게 CI를 통과해야 하고, push 후 `gh run watch`로 감시한다.
 - 반대로 릴리스노트만 `.md`로 옮기자는 제안은 하지 말 것 — 소식 페이지는 TS 데이터에서 렌더링되는 현 구조가 정본.
 

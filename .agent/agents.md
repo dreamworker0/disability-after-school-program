@@ -28,7 +28,7 @@
 | D11 | 프론트엔드 UI 가림만으로 권한 제어 | 백엔드(Rules/Functions)에서 반드시 재검증 | [role-based-access §2](rules/role-based-access.md) |
 | D12 | 특정 UID/이메일 하드코딩 | 상수 또는 환경변수로 관리 (superAdmin 이메일 제외) | [firestore-rules §6](rules/firestore-rules.md) |
 | D13 | `index.ts`에 비즈니스 로직 작성 (Cloud Functions) | 개별 모듈 파일로 분리, index.ts는 export만 | [cloud-functions §2](rules/cloud-functions.md) |
-| D14 | 무한 루프 방지 없이 트리거가 같은 문서 수정 | `syncSource` 등 플래그로 제어 | [cloud-functions §3.3](rules/cloud-functions.md) |
+| D14 | 무한 루프 방지 없이 트리거가 같은 문서 수정 | before/after 필드 비교 등으로 제어 | [cloud-functions §3.3](rules/cloud-functions.md) |
 | D15 | 불필요한 새 라이브러리 추가 | 기존 라이브러리로 해결 가능한지 먼저 확인 | [coding-conventions §8](rules/coding-conventions.md) |
 | D16 | 터치 타겟 48px 미만 | 최소 48px 확보 | [pwa-mobile-first §2](rules/pwa-mobile-first.md) |
 | D17 | `aria-label` / `role` 등 접근성 속성 누락 (인터랙티브 요소) | 모든 인터랙티브 요소에 접근성 속성 확보 | [accessibility](rules/accessibility.md) |
@@ -114,7 +114,7 @@ Step 4: Test ────────── npm test (변경 파일 관련 테�
 
 ## §3. 프리커밋 훅 (Pre-commit Hook)
 
-Git 커밋 시 `Husky`가 **type-check → check:agent-docs(에이전트 문서 동기화 검사) → lint-staged(ESLint --fix + `vitest related`)**를 자동 실행한다.
+Git 커밋 시 `Husky`가 **type-check → check:agent-docs(에이전트 문서 동기화 검사) → check:functions-shared(functions 복사본 일치 검사) → lint-staged(ESLint --fix + `vitest related`)**를 자동 실행한다.
 푸시 시에는 `pre-push` 훅이 **type-check + build + `npm run audit`**, 커밋 메시지는 `commit-msg` 훅(commitlint)이 검증한다.
 상세 설정은 [pre-commit](rules/pre-commit.md) 참고, 설치/재설치는 `/pre-commit` 워크플로우 참고.
 

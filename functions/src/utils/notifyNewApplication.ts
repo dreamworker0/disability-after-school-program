@@ -158,7 +158,7 @@ export const notifyNewApplication = onDocumentWritten(
         // 2. 기관 승인 보류(거절) 알림
         else if (isRejected) {
             // 수동 거절은 슈퍼관리자가 입력한 rejectionReason 을, AI 자동 거부는 aiVerifyDetail.reason 을 쓴다.
-            const aiDetail = after.aiVerifyDetail as Record<string, any>;
+            const aiDetail = after.aiVerifyDetail as { reason?: unknown } | undefined;
             const manualReason = (after.rejectionReason as string) || "";
             const reason = manualReason || aiDetail?.reason || "알수없는 사유 또는 수동 반려";
 

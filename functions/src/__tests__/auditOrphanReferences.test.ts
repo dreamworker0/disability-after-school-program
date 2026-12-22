@@ -59,7 +59,7 @@ jest.mock("../utils/beneficiaryReferences", () => ({
 
 import { auditOrphanReferences } from "../scheduler/auditOrphanReferences";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+ 
 const run = () => (auditOrphanReferences as any).run({});
 const alert = () => mockDiscord.mock.calls[0][0];
 

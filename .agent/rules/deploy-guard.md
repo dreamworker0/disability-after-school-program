@@ -15,15 +15,19 @@ description: Firebase 배포 전 필수 검증 단계를 강제하는 룰. deplo
 
 ## 2. 표준 배포 경로 — master 푸시 (GitHub Actions)
 
-**표준 배포는 `master` 푸시 → `deploy.yml`이 Hosting+Functions+Rules를 자동 배포**한다.
+**표준 배포는 `master` 푸시 → CI(`ci.yml`) 성공 → `deploy.yml`이 Hosting+Functions+Rules를 자동 배포**한다.
 로컬 `firebase deploy`는 rules-only 핫픽스 등 예외 상황에만 쓴다.
 
 > **Claude Code 강제 장치**: `.claude/hooks/guard-commands.mjs`(PreToolUse)가 master 로의 `git push`와 로컬 `firebase deploy`는
 > 사용자 확인을 받게 하고, 클라우드 세션의 `firebase deploy`·master force push는 차단한다. 규칙을 바꾸면 훅도 같이 고친다.
 
-- **"수정함 ≠ 배포됨"**: 브랜치에만 있는 수정은 프로덕션에 반영되지 않는다 (`deploy.yml`은 master push에만 반응).
-  master 머지까지 확인해야 배포가 완료된 것이다.
-- `deploy.yml`은 `paths-ignore: ['.github/**', '**.md']` — 문서 전용 커밋은 배포를 유발하지 않는다.
+- **"수정함 ≠ 배포됨"**: 브랜치에만 있는 수정은 프로덕션에 반영되지 않는다 (`deploy.yml`은 master CI가 성공해야 돈다).
+  master 머지 → CI 성공 → 배포 성공까지 확인해야 배포가 완료된 것이다.
+- 마지막 배포 이후 `.github/**`·`**.md` 만 바뀌었으면 `gate` 잡이 배포를 생략한다. 비교 기준이 직전 커밋이 아니라 마지막 배포라서, CI가 취소·실패해 못 나간 앱 변경은 다음 성공한 CI 때 함께 나간다.
+- 이미 배포된 것보다 **오래된 커밋**의 master CI를 재실행해도 `gate` 가 배포를 생략한다. 일부러 되돌릴 때는 `ROLLBACK.md` 를 따른다.
+- ⛔ **지난 Deploy 실행을 재실행하지 않는다.** `deploy` 잡만 재실행하면 `gate` 의 예전 판정이 그대로 쓰여 옛 버전이 배포된다. 다시 배포할 때는 `gh workflow run deploy.yml --ref master` 로 새로 실행한다 (프로덕션 배포이므로 사용자 확인을 받는다). 방금 일시 오류로 실패한 최신 실행만 예외 — `ROLLBACK.md` §4.
+- **콘솔·로컬 CLI로 롤백한 것은 `gate` 가 모른다.** 그 뒤 문서만 바뀐 커밋은 배포가 생략돼 프로덕션이 롤백된 상태로 남는다. 롤백 후 절차는 `ROLLBACK.md` §4.
+- **앞 PR의 배포가 끝나기 전에 다음 PR을 머지하면** 진행 중인 master CI가 취소돼 두 변경이 한 번에 배포된다. 하나씩 확인하려면 배포가 끝난 뒤 머지한다.
 - **푸시 후 감시**: 사용자에게 결과를 묻지 말고 `gh run list` / `gh run watch <run-id>`로 Actions를 직접 감시하고,
   실패 시 `gh run view <run-id> --log-failed`로 원인을 진단한다.
   **클라우드 세션(Claude Code on the web)에는 `gh` CLI가 없다** — GitHub MCP 도구로 대체한다:

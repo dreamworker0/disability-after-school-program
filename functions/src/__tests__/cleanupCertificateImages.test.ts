@@ -133,7 +133,7 @@ describe("shouldCleanupCertificate — 심사 대기 보호", () => {
 
 describe("cleanupCertificateImages 스케줄러", () => {
     const realNow = Date.now();
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     const run = () => (cleanupCertificateImages as any).run({});
     const url = (id: string) => `https://storage.example/organizations/${id}/uniqueNumberImage.jpg`;
     const ago = (n: number) => ts(new Date(realNow - n * 24 * 60 * 60 * 1000));

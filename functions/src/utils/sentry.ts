@@ -53,6 +53,8 @@ function getSentry(): SentryLike | null {
     
     if (DSN && !IS_TEST) {
         try {
+            // DSN 이 있을 때만 읽는 의도된 지연 로드 — 정적 import 로 바꾸면 모든 함수의 콜드 스타트가 느려진다
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
             _sentry = require("@sentry/node");
             _sentry?.init({
                 dsn: DSN,

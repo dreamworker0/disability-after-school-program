@@ -60,10 +60,10 @@ npm audit --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',(
   (메이저 마이그레이션)뿐이다. `npm audit fix --force`는 업그레이드가 아니라 **`7.11.0`으로 다운그레이드**를
   제안하며, 7개 마이너를 되돌리는 회귀 위험이 패치 이득보다 크다.
 
-### 3. `valibot` / `@storybook/*`, `ts-deepmerge` / `firebase-functions-test` (Moderate)
+### 3. `ts-deepmerge` / `firebase-functions-test` (Moderate)
 
-`--force` 적용 시 각각 `@storybook/addon-mcp@0.1.3`, `firebase-functions-test@0.3.3`으로 **다운그레이드**된다.
-둘 다 개발·테스트 전용이라 방치가 낫다.
+`--force` 적용 시 `firebase-functions-test@0.3.3`으로 **다운그레이드**된다. 테스트 전용이라 방치가 낫다.
+(`valibot` / `@storybook/*` 는 2026-12-22 Storybook 을 제거하면서 함께 사라졌다.)
 
 - **`ts-deepmerge`를 `overrides`로 8.0.0 강제하는 것도 금지**(2026-10-23 확인). 최신 `firebase-functions-test@3.5.0`도
   `ts-deepmerge@^2.0.1`을 고정하고 `lib/cloudevent/generate.js`에서 `require('ts-deepmerge').default(...)`를 호출하는데,
@@ -101,3 +101,12 @@ npm audit --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',(
 `npm run audit`은 **Critical에서만 exit 1**이고 High는 경고다
 ([scripts/security-audit.ts](../../scripts/security-audit.ts) 하단). 그래서 pre-push·배포가 막히지 않는다.
 Critical이 뜨면 즉시 조치 대상이다.
+
+## 2026-12-22 추가 — `plist` 는 override 로 해소
+
+`plist` <5.0.1(High, 바이너리 plist 파서의 무한 재귀)은 `@capacitor/cli`(직접·`native-run`·`xcode` → `simple-plist`)가
+3.x 를 요구해 `npm audit fix` 로 풀리지 않는다. `package.json` `overrides` 에 `"plist": "^5.2.2"` 를 둔다.
+
+- 5.x 는 ESM 전용이지만 Node 24 의 `require(esm)` 으로 읽힌다. Capacitor CLI·`simple-plist` 가 부르는 방식으로
+  `ios/App/App/Info.plist` 를 읽고 쓰는 것과 `npm run build`(`npx cap copy` 포함)를 확인했다. iOS 기기 실행(`cap run ios`)은 확인하지 않았다.
+- 해제 조건: `@capacitor/cli`·`native-run`·`simple-plist` 가 `plist` 5 이상을 직접 요구하면 override 를 지운다.

@@ -32,7 +32,7 @@ export function createAuthenticatedProxy(
     return onRequest(
         {
             region: "asia-northeast3",
-            cors: getAllowedOrigins() as any,
+            cors: getAllowedOrigins(),
         },
         wrapHttps(name, async (req: Request, res: Response) => {
             // 1. Firebase Auth 인증 검증

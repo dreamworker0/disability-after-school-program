@@ -22,8 +22,8 @@ npm install
 
 ## 2. 로컬 환경변수 확인
 
-`.env.local`(또는 `.env`)에 `VITE_FIREBASE_*` 키가 필요하다. **`.env.example` 템플릿은 없다** —
-키 목록은 `README.md`의 환경변수 섹션을 참고하고, 실제 값은 기존 개발 환경이나
+`.env.local`(또는 `.env`)에 `VITE_FIREBASE_*` 키가 필요하다. 템플릿 `.env.local.example`을 복사해 채운다 —
+키 설명은 `README.md`의 환경변수 섹션을 참고하고, 실제 값은 기존 개발 환경이나
 GitHub Secrets(`ENV_FILE`) 관리자에게 받는다 (`docs/decisions/0001-deploy-env-and-secret-hardening.md` 참고).
 
 ```powershell

@@ -1,5 +1,4 @@
 import { initializeTestApp, getTestFirestore, cleanupAll, clearFirestoreData, clearAuthUsers } from "./emulator.setup";
-import { getFirestore } from "firebase-admin/firestore";
 import { computeAllDashboardStats } from "../caching/computeDashboardStats"; 
 
 describe("Integration Test: computeDashboardStats", () => {

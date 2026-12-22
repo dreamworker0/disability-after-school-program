@@ -4,7 +4,7 @@ description: Git 변경 검토 → 스테이징 → 커밋 → 푸시를 안전�
 
 # Git 커밋·푸시 워크플로우
 
-> 프리커밋 훅이 type-check + check:agent-docs + lint-staged(ESLint·관련 테스트)를 자동 실행한다.
+> 프리커밋 훅이 type-check + check:agent-docs + check:functions-shared + lint-staged(ESLint·관련 테스트)를 자동 실행한다.
 > 여기서는 빌드 검증과 변경 검토를 추가로 수행한다.
 
 1. 변경 내용 검토 (무엇이 커밋되는지 반드시 확인 — 의도치 않은 파일 방지):

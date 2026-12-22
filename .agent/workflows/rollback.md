@@ -31,4 +31,4 @@ description: 배포 장애 시 이전 버전으로 신속 롤백 — 상세 절�
 - [ ] 사용자 접속 정상 확인
 - [ ] Sentry 대시보드에서 신규 에러 감소 확인
 - [ ] `/logs`로 Functions 로그 확인
-- [ ] 원인 분석 → 수정 → `/ci-check` 통과 후 재배포 (master 푸시 = 재배포)
+- [ ] 원인 분석 → 수정 → `/ci-check` 통과 후 재배포 (master 푸시 = 재배포, 문서만 바꾼 푸시는 제외 → ROLLBACK.md §4)

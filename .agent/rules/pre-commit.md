@@ -11,9 +11,9 @@ Git 커밋·푸시 전에 자동으로 실행되는 검증 게이트. `Husky` + 
 1. npm run type-check        ← tsc --noEmit (전체 프론트엔드)
 2. npm run check:agent-docs  ← 에이전트 문서/스킬 동기화 검사 (scripts/check-agent-docs.ts)
 3. npm run check:functions-shared ← functions 복사본(faqData 등)이 src 정본과 같은지 (functions/scripts/sync-shared.mjs --check)
-4. npx lint-staged           ← 스테이징된 *.{ts,tsx,js,jsx}만:
+4. npx lint-staged           ← 스테이징된 *.{ts,tsx,js,jsx}만 (functions/ 포함):
       ├── eslint --fix --max-warnings=0 --no-warn-ignored
-      └── vitest related --run  (변경 파일 관련 테스트만)
+      └── vitest related --run  (변경 파일 관련 테스트만 — functions 의 Jest 는 CI 에서 돈다)
 ```
 
 > 빌드(`npm run build`)는 속도를 위해 훅에서 실행하지 않는다 — CI(`ci.yml`)와 배포 전 검증에서 수행.
@@ -39,7 +39,7 @@ Git 커밋·푸시 전에 자동으로 실행되는 검증 게이트. `Husky` + 
 | Build | ❌ (속도 위해 생략) | ✅ 전체 빌드 |
 | Push | ❌ | ✅ |
 
-## 3. 설치 상태
+## 4. 설치 상태
 
 - **Husky**: `.husky/pre-commit` 파일로 관리 (`npm run prepare`로 재설치)
 - **lint-staged**: `package.json`의 `lint-staged` 설정으로 관리

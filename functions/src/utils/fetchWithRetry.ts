@@ -44,7 +44,7 @@ export async function fetchWithRetry(url: string, options: FetchWithRetryOptions
             
             if (attempt >= retries) {
                 if (isAbortError) {
-                    throw new Error(`Fetch timeout after ${timeoutMs}ms (${retries} retries failed)`);
+                    throw new Error(`Fetch timeout after ${timeoutMs}ms (${retries} retries failed)`, { cause: error });
                 }
                 throw error;
             }

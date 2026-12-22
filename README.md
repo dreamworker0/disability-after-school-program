@@ -48,7 +48,7 @@
 * **데이터베이스**: Cloud Firestore (실시간 구독 + 하이브리드 캐시)
 * **서버리스**: Cloud Functions for Firebase (TypeScript ESM, Node.js 24)
 * **호스팅**: Firebase Hosting
-* **모니터링 & AI**: Sentry (`@sentry/node`), Google GenAI (`@google/genai`)
+* **모니터링 & AI**: Sentry (`@sentry/node`), Claude (`@anthropic-ai/sdk`, 주), Google GenAI (`@google/genai`, 대체)
 * **알림톡**: 알리고 API + Cafe24 PHP 프록시 (카카오 알림톡)
 
 ---

@@ -26,8 +26,9 @@
 
 ### 방법 B: CLI
 ```bash
-firebase hosting:rollback --project disability-after-school
+firebase hosting:clone disability-after-school@<버전 ID> disability-after-school:live --project disability-after-school
 ```
+되돌릴 릴리즈의 버전 ID를 알아야 한다. 모르면 방법 A를 쓴다. (`hosting:rollback` 이라는 명령은 firebase CLI에 없다)
 
 ### 방법 C: 이전 커밋으로 재배포
 ```bash
@@ -86,7 +87,36 @@ firebase deploy --only storage --project disability-after-school
 
 ---
 
-## 4. 배포 전 체크리스트
+## 4. 롤백한 뒤 — 프로덕션을 다시 master 에 맞추기
+
+위 방법으로 롤백해도 `master`는 그대로이고, 배포 판정(`deploy.yml`의 `gate` 잡)은 롤백한 사실을 모른다.
+문제의 커밋이 아직 배포돼 있다고 보고 다음 배포를 판정하므로 아래를 지킨다.
+
+1. **원인부터 master 에서 고친다.** 문제의 커밋을 되돌리거나(revert) 고친 PR을 머지하면 앱 변경이 있으므로 평소처럼 자동 배포된다. 보통은 이것으로 끝이다.
+2. **그 전에 다른 앱 변경을 머지하지 않는다.** 배포는 항상 master 전체를 올리므로 문제의 커밋도 다시 나간다.
+3. **문서(`.md`, `docs/**`)나 `.github/**`만 바꾼 커밋으로는 다시 배포되지 않는다.** 문서만 바꾸면 CI부터 돌지 않고, `.github/**`만 바꾸면 `gate`가 배포를 생략한다. 프로덕션은 롤백된 상태로 남는다.
+4. **앱 코드를 바꿀 필요가 없었다면 수동으로 배포한다** (외부 장애였거나 잘못 롤백한 경우). GitHub → Actions → "Deploy — 프로덕션 배포" → **Run workflow** → `master`, 또는:
+
+```bash
+gh workflow run deploy.yml --ref master
+```
+
+> 수동 실행은 변경 판정도 CI 결과 확인도 거치지 않고 master 최신 커밋을 배포한다 (단위 테스트와 보안 점검만 다시 돌고, 린트·rules 테스트·E2E는 돌지 않는다). master 의 최근 CI가 성공했는지 먼저 확인한다.
+
+### ⛔ 지난 Deploy 실행을 재실행(Re-run)하지 않는다
+
+재실행은 그 실행이 처음 돌 때의 커밋을 다시 쓴다. 다음 경우에는 `gate`가 막지 못해 옛 버전이 프로덕션에 올라간다.
+
+- `deploy` 잡만 재실행 — GitHub가 `gate`를 다시 돌리지 않고 예전 판정 결과를 그대로 쓴다.
+- 수동(Run workflow)으로 돌렸던 실행을 재실행 — 수동 실행은 판정 없이 배포한다.
+- 옛 커밋 차단이 들어가기 전(2026-12-22 이전)의 실행을 재실행 — 예전 판정 방식으로 돈다.
+
+가장 최근 배포가 일시 오류로 실패했을 때 그 실행을 재실행하는 것은 괜찮다. 그 밖에는 위 4번처럼 새로 실행한다.
+실수로 옛 버전을 올렸을 때도 4번으로 master 를 다시 배포한다.
+
+---
+
+## 5. 배포 전 체크리스트
 
 배포 전에 아래 항목을 확인하여 롤백 필요성을 최소화한다:
 
@@ -100,7 +130,7 @@ firebase deploy --only storage --project disability-after-school
 
 ---
 
-## 5. 장애 대응 커뮤니케이션
+## 6. 장애 대응 커뮤니케이션
 
 | 단계 | 행동 |
 |------|------|
@@ -108,4 +138,4 @@ firebase deploy --only storage --project disability-after-school
 | **판단** | Cloud Functions 로그 확인 (`/logs` 워크플로우) |
 | **롤백** | 위 순서에 따라 영향 범위에 맞게 롤백 |
 | **확인** | 서비스 정상 동작 확인 (주요 기능 수동 테스트) |
-| **원인 분석** | 장애 원인 파악 후 수정 → 재배포 |
+| **원인 분석** | 장애 원인 파악 후 수정 → 재배포 (§4) |

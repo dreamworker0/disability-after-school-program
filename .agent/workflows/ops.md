@@ -19,7 +19,7 @@ Working directory: `.`
 
 // turbo
 ```
-firebase functions:log --limit 50
+firebase functions:log -n 50
 ```
 Working directory: `.`
 

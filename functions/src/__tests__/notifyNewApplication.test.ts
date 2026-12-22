@@ -38,7 +38,7 @@ const application = (patch: Doc = {}): Doc => ({
 });
 
 async function fire(before: Doc | undefined, after: Doc | undefined) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     await (notifyNewApplication as any).run({
         data: { before: { data: () => before }, after: { data: () => after } },
         params: { orgId: "org-a" },

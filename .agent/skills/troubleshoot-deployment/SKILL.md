@@ -11,7 +11,7 @@ Firebase 배포(Hosting, Functions, Firestore Rules)가 실패했을 때의 진�
 
 ## 0. 이 저장소의 배포 모델 — 먼저 이해할 것
 
-**master 푸시 = 프로덕션 배포**다. `.github/workflows/deploy.yml`이 Hosting + Functions + Rules + Indexes를 전체 배포한다 (문서/워크플로만 바뀐 커밋은 `paths-ignore: '.github/**', '**.md'`로 제외 — 필요 시 `workflow_dispatch` 수동 실행). 수동 `firebase deploy`는 예외 경로다. 상세 절차: [deploy 워크플로우](../../workflows/deploy.md), 배포 전 검증 규칙: [deploy-guard](../../rules/deploy-guard.md).
+**master 푸시 = 프로덕션 배포**다. master CI가 성공하면 `.github/workflows/deploy.yml`이 Hosting + Functions + Rules + Indexes를 전체 배포한다 (마지막 배포 이후 `.github/**`·`**.md` 만 바뀌었으면 `gate` 잡이 배포를 생략한다 — 필요 시 `workflow_dispatch` 수동 실행). 수동 `firebase deploy`는 예외 경로다. 상세 절차: [deploy 워크플로우](../../workflows/deploy.md), 배포 전 검증 규칙: [deploy-guard](../../rules/deploy-guard.md).
 
 배포 실패는 **에이전트가 gh CLI로 직접 진단**한다 — 사용자에게 에러를 복사해 달라고 요청하지 않는다:
 
@@ -134,7 +134,7 @@ firebase projects:list
 firebase use --add
 
 # Functions 로그 확인 (배포 직후 에러)
-firebase functions:log --limit 20
+firebase functions:log -n 20
 
 # 현재 배포된 규칙 확인
 firebase firestore:rules:list

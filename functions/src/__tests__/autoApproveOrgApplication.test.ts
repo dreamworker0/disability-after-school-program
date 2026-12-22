@@ -122,7 +122,7 @@ const ocrResult = (patch: Doc = {}) => ({
 /** 문서 생성 이벤트를 흉내 내 트리거 실행. 이벤트 스냅샷은 생성 시점 데이터(라이브 문서와 별개) */
 async function fire(created: Doc = application()) {
     if (!orgs.has(ORG_ID)) orgs.set(ORG_ID, { ...created });
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+     
     await (autoApproveOrgApplication as any).run({ data: { data: () => created }, params: { orgId: ORG_ID } });
 }
 const org = () => orgs.get(ORG_ID);

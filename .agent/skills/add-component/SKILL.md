@@ -36,7 +36,6 @@ ls src/components/common/
   헤더·바디·푸터는 children으로 구성하고, ESC/backdrop 닫기·스크롤 잠금은 **기본 off — opt-in**
   (`closeOnEsc`, `closeOnBackdrop`). 중첩 모달은 `zIndexClass`로 z-index를 지정한다.
 - **`ConfirmModal`** — 직접 렌더링하지 말고 `useConfirm()` 훅을 경유한다.
-- **`SearchableSelect`** — 검색 가능한 셀렉트. 긴 목록(이용자·프로그램 등) 선택 UI에 재사용.
 - **`ErrorBoundary`** — React 에러 경계. 페이지급 컴포넌트는 이것으로 감싼다.
 
 ### 3. 파일 생성

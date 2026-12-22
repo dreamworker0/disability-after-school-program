@@ -1,6 +1,6 @@
 # Cloud Functions API 문서
 
-> **최종 갱신일:** 2026-06-12
+> **최종 갱신일:** 2026-12-22 (정본은 `functions/src/index.ts`)
 > **리전:** `asia-northeast3` (서울)
 > **전역 설정:** `maxInstances: 50`, `memory: 256MiB`, `timeout: 120s`, `concurrency: 15`
 
@@ -8,13 +8,13 @@
 
 ## 목차
 
-- [1. API (Callable / HTTP)](#1-api-callable--http) — 12개
-- [2. Triggers (Firestore / Auth)](#2-triggers-firestore--auth) — 4개
-- [3. Scheduler](#3-scheduler) — 5개
+- [1. API (Callable / HTTP)](#1-api-callable--http) — 16개
+- [2. Triggers (Firestore / Auth)](#2-triggers-firestore--auth) — 5개
+- [3. Scheduler](#3-scheduler) — 10개
 - [4. Utils (알림 및 공통 헬퍼)](#4-utils-알림-및-공통-헬퍼) — 5개
 - [5. Caching](#5-caching) — 1개
 
-**총 함수 수: 27개**
+**총 함수 수: 37개**
 
 ---
 
@@ -51,7 +51,7 @@
 | 항목 | 내용 |
 |------|------|
 | **타입** | `onCall` |
-| **설명** | 직원 비활성화 (Soft Delete) — Auth 비활성화 없이 Firestore `users` 문서의 status를 `disabled`로 변경 |
+| **설명** | 직원 비활성화 (Soft Delete) — `users` 문서의 status를 `disabled`로 바꾸고 접근 권한을 회수 (Custom Claims 초기화 + refresh token 폐기 + Auth 계정 disable) |
 | **필수 파라미터** | `uid` (string) — 비활성화할 대상 사용자 UID |
 | **응답 형식** | `{ success: true }` |
 | **권한 요구사항** | `admin` 또는 `superAdmin` (자기 자신 비활성화 불가, admin은 동일 기관 직원만 가능) |
@@ -177,6 +177,58 @@
 
 ---
 
+### 1.13 `reactivateUser`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onCall` |
+| **설명** | 비활성화된 직원 재활성화 — Auth 계정 re-enable + Custom Claims 복원 + `users` 문서 `status: active` (`disableUser` 의 역동작) |
+| **필수 파라미터** | `uid` (string) |
+| **응답 형식** | `{ success: true }` |
+| **권한 요구사항** | `admin` 또는 `superAdmin` (자기 자신 불가, admin은 동일 기관 직원만·superAdmin 계정 불가) |
+| **비고** | `enforceAppCheck: true`. 삭제된 문서를 되살리는 `restoreUser`(superAdmin 전용)와 다르다 |
+
+---
+
+### 1.14 `regenerateInviteCode`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onCall` |
+| **설명** | 기관 초대코드 재발급 — 값은 서버가 CSPRNG 로 만들고 트랜잭션 안에서 중복을 확인 |
+| **필수 파라미터** | (없음). 선택: `orgId` (string) |
+| **응답 형식** | `{ inviteCode, inviteCodeIssuedAtMs }` |
+| **권한 요구사항** | `admin`(자기 기관만) 또는 `superAdmin` |
+| **비고** | `enforceAppCheck: true`. 사용자별 Rate Limit. `firestore.rules` 가 admin 의 `inviteCode` 직접 쓰기를 막으므로 재발급 경로는 이 함수뿐이다 |
+
+---
+
+### 1.15 `withdrawOrganization`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onCall` |
+| **설명** | 기관 자진 탈퇴 — `status: "withdrawn"` + 탈퇴 사유 + `deletedAt` 기록, 소속 직원 `users` 문서 삭제(superAdmin 제외). 승인된 기관만 가능. 30일 뒤 `autoPurgeOrgs` 가 영구 삭제 |
+| **필수 파라미터** | `reason` (string). 선택: `reasonDetail` (string) |
+| **응답 형식** | `{ success: true, orgId }` |
+| **권한 요구사항** | `admin` 전용 (자기 기관만) |
+| **비고** | `enforceAppCheck: true` |
+
+---
+
+### 1.16 `purgeOrganization`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onCall` |
+| **설명** | 기관 영구 삭제 — 기관의 모든 도메인 데이터까지 정리하고 소속 사용자 세션을 폐기 (`utils/purgeOrganizationData.ts`) |
+| **필수 파라미터** | `orgId` (string) |
+| **응답 형식** | `{ orgId, results }` |
+| **권한 요구사항** | `superAdmin` 전용 |
+| **비고** | `enforceAppCheck: true`, `memory: 512MiB`, `timeout: 540s`. 되돌릴 수 없다 |
+
+---
+
 ## 2. Triggers (Firestore / Auth)
 
 ### 2.1 `setCustomClaims`
@@ -221,6 +273,32 @@
 | **응답 형식** | (반환값 없음) |
 | **권한 요구사항** | (트리거 — 권한 검사 없음) |
 | **비고** | 기존 역할이 `superAdmin`이 아닌 사용자가 `superAdmin`으로 변경될 때만 알림 발송. 디스코드 웹훅으로 치명적 권한 변경 경고 전송 |
+
+---
+
+### 2.5 `cleanupUserReferences`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onDocumentDeleted` |
+| **트리거 조건** | `users/{uid}` 문서 삭제 시 |
+| **설명** | 삭제된 직원을 가리키던 `classMatchings.staffId`·`staffIds`, `beneficiaries.assignedStaffUids` 정리 |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (트리거 — 권한 검사 없음) |
+| **비고** | `superAdmin` 문서는 스킵. 본체는 `utils/userReferenceCleanup.ts` |
+
+---
+
+### 2.6 `autoApproveOrgApplication`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onDocumentCreated` |
+| **트리거 조건** | `organizations/{orgId}` 문서 생성 시 |
+| **설명** | 증빙서류 판별 결과가 엄격한 조건을 모두 만족할 때만 기관을 자동 승인 — 하나라도 어긋나면 `pending` 으로 남겨 superAdmin 이 검토 (자동 거절 없음) |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (트리거 — 권한 검사 없음) |
+| **비고** | `memory: 512MiB`, `timeout: 120s`, secrets: `ANTHROPIC_API_KEY`·`GEMINI_API_KEY`·`GMAIL_APP_PASSWORD`·`ALIMTALK_PROXY_TOKEN`. 승인은 트랜잭션에서 확정. 조건 완화 금지 — do-not-reintroduce R18 |
 
 ---
 
@@ -315,6 +393,45 @@
 
 ---
 
+### 3.7 `auditOrphanReferences`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onSchedule` |
+| **스케줄** | `0 5 * * 2` — 매주 화요일 새벽 5시 (KST) |
+| **설명** | 승인된 기관에서 삭제된 이용자를 가리키는 고아 참조를 찾아 Discord 로 알림 (쓰기 없음) |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
+| **비고** | `retryCount: 0`, `memory: 512MiB`, `timeout: 540s`. 참조 컬렉션을 전량 스캔하므로 읽은 문서 수를 로그에 남긴다 |
+
+---
+
+### 3.8 `cleanupRateLimits`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onSchedule` |
+| **스케줄** | `30 4 * * *` — 매일 새벽 4시 30분 (KST) |
+| **설명** | 만료된 `_rateLimits` 문서 정리 |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
+| **비고** | `retryCount: 0` |
+
+---
+
+### 3.9 `reconcileRevokedAccess`
+
+| 항목 | 내용 |
+|------|------|
+| **타입** | `onSchedule` |
+| **스케줄** | `20 3 * * *` — 매일 새벽 3시 20분 (KST) |
+| **설명** | `status` 가 `disabled`·`resigned` 인 계정이 실제로 잠겨 있는지 대조하고, 살아 있으면 잠근다 |
+| **응답 형식** | (반환값 없음) |
+| **권한 요구사항** | (스케줄러 — 권한 검사 없음) |
+| **비고** | `retryCount: 0`. 이미 잠긴 계정은 건너뛰므로 다시 돌려도 결과가 같다 |
+
+---
+
 ## 4. Utils (알림 및 공통 헬퍼)
 
 ### 4.1 `sendAdminNotice`
@@ -405,7 +522,7 @@
 | `GEMINI_API_KEY` | 위와 같은 6개 함수 (Claude 실패 시 대체) |
 | `TOSS_SECRET_KEY` | `confirmPayment` |
 | `ALIMTALK_PROXY_TOKEN` | `sendManualApprovalAlimtalk`, `autoApproveOrgApplication` |
-| `GMAIL_APP_PASSWORD` | `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `notifyNewApplication` |
+| `GMAIL_APP_PASSWORD` | `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `notifyNewApplication`, `sendFeedbackReply`, `autoApproveOrgApplication` |
 | `HOLIDAY_API_KEY` (params) | `holidayProxy`, `syncHolidaysScheduled` |
 
 ## 부록: 권한 요구사항 요약
@@ -414,8 +531,9 @@
 |------|------|
 | **인증 불요** (공개) | `submitOrgApplication`, `submitPublicFeedback` |
 | **인증 필수** (로그인만) | `ocrDocument`, `holidayProxy`, `joinOrganization`, `askAI`, `confirmPayment` |
-| **admin / superAdmin** | `disableUser`, `createOrder` |
-| **superAdmin 전용** | `restoreUser`, `regenerateFeedbackDraft`, `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `sendFeedbackReply`, `refreshDashboardStats` |
+| **admin 전용** | `withdrawOrganization` |
+| **admin / superAdmin** | `disableUser`, `reactivateUser`, `regenerateInviteCode`, `createOrder` |
+| **superAdmin 전용** | `restoreUser`, `purgeOrganization`, `regenerateFeedbackDraft`, `sendApprovalEmail`, `sendManualApprovalAlimtalk`, `sendFeedbackReply`, `refreshDashboardStats` |
 | **기관 소속 사용자** | `sendAdminNotice` |
-| **트리거 (권한 없음)** | `setCustomClaims`, `trackFirstEmployee`, `notifyRoleChange`, `generateFeedbackDraft`, `notifyNewApplication` |
-| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `cleanupOrphanFeedbackImages`, `computeDashboardStats`, `anonymizeDeletedAuthUsers` |
+| **트리거 (권한 없음)** | `setCustomClaims`, `trackFirstEmployee`, `notifyRoleChange`, `generateFeedbackDraft`, `notifyNewApplication`, `cleanupUserReferences`, `autoApproveOrgApplication` |
+| **스케줄러 (권한 없음)** | `syncHolidaysScheduled`, `backupFirestore`, `autoPurgeOrgs`, `cleanupCertificateImages`, `cleanupOrphanFeedbackImages`, `computeDashboardStats`, `anonymizeDeletedAuthUsers`, `auditOrphanReferences`, `cleanupRateLimits`, `reconcileRevokedAccess` |

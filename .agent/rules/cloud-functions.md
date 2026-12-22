@@ -15,7 +15,7 @@ description: Cloud Functions 코딩 컨벤션. functions/ 디렉터리의 코드
 - **런타임**: Node.js 24 (`engines.node: "24"`)
 - **모듈 시스템**: TypeScript ESM (`import` / `export`)
 - **Firebase**: `firebase-admin` v13, `firebase-functions` v7 (2nd gen)
-- **주요 라이브러리**: `@google/genai`, `@sentry/node`, `nodemailer`, `uuid`
+- **주요 라이브러리**: `@anthropic-ai/sdk`(생성형 AI 주 공급자)·`@google/genai`(대체) — 둘 다 `utils/aiClient.ts` 로만 쓴다, `@sentry/node`, `nodemailer`, `uuid`
 
 > ⛔ `googleapis`는 재도입 금지 목록(R7)에 있다 — [do-not-reintroduce.md](do-not-reintroduce.md) 참고. 필요하면 개별 `@google-cloud/*` 클라이언트만 추가한다. 정확한 버전은 `functions/package.json`이 기준이다.
 
@@ -27,7 +27,7 @@ description: Cloud Functions 코딩 컨벤션. functions/ 디렉터리의 코드
 
 - **1개 파일 = 1개 기능 영역**: 파일 이름이 기능을 대표 (예: `ocrDocument.ts`, `holidayProxy.ts`)
 - **index.ts는 등록만**: 비즈니스 로직 없이 `import` + `export` 만 작성
-- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `calendarSync.ts`, `helpers.ts`)
+- **헬퍼 모듈**: 여러 함수에서 공유하는 로직은 별도 파일로 분리 (예: `callerGuard.ts`, `helpers.ts`)
 
 ### 2.2 index.ts 등록 패턴
 
@@ -75,12 +75,12 @@ const db = getFirestore();
 ### 3.3 Firestore 트리거 무한 루프 방지
 
 트리거가 같은 문서를 수정하는 경우 반드시 제어 장치를 둔다:
-- `syncSource` 플래그: 외부 동기화(캘린더 등)로 인한 업데이트를 구별
 - 변경 필드 비교: `before.data()` vs `after.data()`에서 실제 변경이 있을 때만 동작
+- 필드 비교로 구별할 수 없으면(외부 동기화가 같은 필드를 쓰는 경우 등) 쓰기 출처를 나타내는 플래그 필드를 둔다
 
 ### 3.4 데이터 무결성 및 동시성 제어 활용
 
-- **트랜잭션(Transaction) 필수 적용**: `createActivityRecordSafe` 등 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 데이터 기능(예: 중복 활동 기록 작성 방지, 활동 시간 합산 계산 등)은 반드시 `db.runTransaction` 내부에서 락(Lock)을 획득하고 업데이트 해야 한다.
+- **트랜잭션(Transaction) 필수 적용**: `confirmPayment`·`joinOrganization`·`regenerateInviteCode` 처럼 데이터 정합성이 중요하거나, 동시에 여러 접근이 일어나 중복/충돌 오류(Race Condition)가 발생할 가능성이 있는 데이터 기능(예: 중복 활동 기록 작성 방지, 활동 시간 합산 계산 등)은 반드시 `db.runTransaction` 내부에서 락(Lock)을 획득하고 업데이트 해야 한다.
 - **예외 처리와 Lock**: Transaction 실패나 무한 재시도 시의 회피를 대비하여, 트랜잭션 구문 내부에서 최신 문서를 읽고 조건(잔여 수량, 기 예약 여부 등)을 검증하는 로직을 반드시 포함한다.
 
 ---

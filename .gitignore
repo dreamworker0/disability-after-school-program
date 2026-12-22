@@ -93,8 +93,6 @@ Desktop.ini
 ..agents/
 /agents/
 
-*storybook.log
-storybook-static
 
 # 인쇄 CSS 재현용 스크래치 (vendored html2pdf 번들 포함 — 프로젝트 소스 아님, 커밋 금지)
 scripts/print-css-repro/
